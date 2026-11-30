@@ -8,6 +8,9 @@ echo "===== $(date) [$CHECKPOINT] ====="
 
 python3 momo_scraper.py "$CHECKPOINT"
 
+# 特賣追蹤通知：比對目前檔與下一檔（預抓）、處理到期，失敗不影響後面的流程
+python3 watch_notify.py check || echo "⚠️ 追蹤通知失敗，略過"
+
 # 只有在 close 檢查點才進行成效計算（因為要等 open+mid+close 三個檔案都齊了）
 if [ "$CHECKPOINT" == "close" ]; then
     python3 compare_snapshots.py
