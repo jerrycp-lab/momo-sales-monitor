@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>momo 特賣追蹤</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=DM+Mono:wght@400;500&display=swap');
+:root{
+  --bg:#f0f4f8; --surface:#fff; --border:#e2e8f0; --border2:#cbd5e1;
+  --text:#1e293b; --text-mid:#475569; --text-dim:#94a3b8;
+  --blue:#2563eb; --blue-lt:#dbeafe;
+  --green:#16a34a; --green-lt:#dcfce7;
+  --orange:#ea580c; --orange-lt:#ffedd5;
+  --red:#dc2626; --red-lt:#fee2e2;
+  --momo:#e84393; --momo-lt:#fce7f3;
+  --purple:#7c3aed; --purple-lt:#ede9fe;
+  --radius:10px; --shadow:0 1px 3px rgba(0,0,0,.08);
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font-family:'Noto Sans TC',sans-serif;font-size:14px;min-height:100vh;}
+.topbar{background:#1a3a5c;color:#fff;padding:0 24px;height:52px;display:flex;align-items:center;justify-content:space-between;}
+.topbar-logo{font-size:15px;font-weight:700;display:flex;align-items:center;gap:10px;}
+.topbar-logo .icon{width:32px;height:32px;border-radius:8px;background:var(--momo);display:flex;align-items:center;justify-content:center;font-size:16px;}
+.topbar-nav{display:flex;gap:6px;margin-left:18px;}
+.topbar-nav a{color:rgba(255,255,255,.65);text-decoration:none;font-size:12px;padding:6px 12px;border-radius:7px;}
+.topbar-nav a:hover{background:rgba(255,255,255,.08);color:#fff;}
+.topbar-nav a.active{background:rgba(255,255,255,.14);color:#fff;font-weight:700;}
+.topbar-right{font-size:12px;color:rgba(255,255,255,.7);display:flex;align-items:center;gap:12px;}
+.link-btn{background:none;border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;font-family:inherit;}
+.wrap{max-width:860px;margin:0 auto;padding:20px 16px 48px;}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px;margin-bottom:16px;}
+.card h2{font-size:16px;margin-bottom:4px;}
+.sub{color:var(--text-mid);font-size:13px;margin-bottom:16px;line-height:1.6;}
+.tabs{display:flex;gap:6px;margin-bottom:16px;}
+.tab{flex:1;padding:9px;border-radius:8px;border:1px solid var(--border2);background:transparent;font-family:inherit;font-size:14px;cursor:pointer;color:var(--text-mid);font-weight:500;}
+.tab.active{background:var(--momo);border-color:var(--momo);color:#fff;font-weight:700;}
+label{display:block;font-size:13px;font-weight:500;color:var(--text-mid);margin:12px 0 5px;}
+input,select{width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--border2);font-family:inherit;font-size:15px;color:var(--text);background:#fff;outline:none;}
+input:focus,select:focus{border-color:var(--blue);}
+.code-input{font-family:'DM Mono',monospace;letter-spacing:3px;text-transform:uppercase;}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 20px;border-radius:8px;border:none;background:var(--blue);color:#fff;font-family:inherit;font-size:15px;font-weight:700;cursor:pointer;margin-top:16px;width:100%;}
+.btn:disabled{opacity:.5;cursor:default;}
+.btn.momo{background:var(--momo);}
+.msg{margin-top:12px;font-size:13px;padding:10px 12px;border-radius:8px;display:none;line-height:1.6;}
+.msg.ok{display:block;background:var(--green-lt);color:var(--green);}
+.msg.err{display:block;background:var(--red-lt);color:var(--red);}
+.row{display:grid;grid-template-columns:120px 1fr;gap:10px;}
+.days{display:flex;gap:8px;}
+.day-btn{flex:1;padding:9px;border-radius:8px;border:1px solid var(--border2);background:#fff;font-family:inherit;font-size:14px;cursor:pointer;color:var(--text-mid);}
+.day-btn.active{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700;}
+.hint{font-size:12px;color:var(--text-dim);margin-top:5px;min-height:16px;}
+.hint.found{color:var(--green);}
+.quota{display:flex;align-items:center;gap:12px;margin-bottom:6px;}
+.quota-bar{flex:1;height:8px;background:var(--border);border-radius:4px;overflow:hidden;}
+.quota-fill{height:100%;background:var(--momo);border-radius:4px;transition:width .3s;}
+.quota-text{font-family:'DM Mono',monospace;font-size:14px;font-weight:500;white-space:nowrap;}
+.sec-title{font-size:14px;font-weight:700;margin:4px 0 10px;display:flex;align-items:center;justify-content:space-between;}
+.sec-title span{font-weight:400;color:var(--text-dim);font-size:12px;}
+.item{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--border);}
+.item:first-of-type{border-top:none;}
+.badge{font-size:11px;font-weight:700;padding:3px 8px;border-radius:5px;white-space:nowrap;}
+.b-品號{background:var(--momo-lt);color:var(--momo);}
+.b-關鍵字{background:var(--blue-lt);color:var(--blue);}
+.b-大分類,.b-中分類{background:var(--purple-lt);color:var(--purple);}
+.item-main{flex:1;min-width:0;}
+.item-content{font-weight:500;word-break:break-all;}
+.item-name{font-size:12px;color:var(--text-mid);margin-top:2px;}
+.item-meta{font-size:12px;color:var(--text-dim);margin-top:3px;}
+.st{font-size:12px;font-weight:700;white-space:nowrap;}
+.st-追蹤中{color:var(--blue);}
+.st-已通知{color:var(--green);}
+.st-已結束{color:var(--text-dim);}
+.del{background:none;border:1px solid var(--border2);color:var(--text-dim);border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;font-family:inherit;}
+.del:hover{border-color:var(--red);color:var(--red);}
+.empty{color:var(--text-dim);text-align:center;padding:20px 0;font-size:13px;}
+.rules{font-size:12px;color:var(--text-mid);line-height:1.8;padding-left:18px;}
+.hidden{display:none !important;}
+@media (max-width:600px){
+  .topbar{padding:0 16px;}
+  .topbar-nav{display:none;}
+  .row{grid-template-columns:1fr;gap:0;}
+  .item{flex-wrap:wrap;}
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div style="display:flex;align-items:center;">
+    <div class="topbar-logo"><div class="icon">🔔</div>momo 特賣追蹤</div>
+    <div class="topbar-nav">
+      <a href="dashboard.html">即時監控</a>
+      <a href="analysis.html">交叉分析</a>
+      <a href="watch.html" class="active">特賣追蹤</a>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <span id="who"></span>
+    <button class="link-btn hidden" id="logoutBtn">登出</button>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <!-- 登入前 -->
+  <div id="loginView" class="hidden">
+    <div class="card">
+      <div class="tabs">
+        <button class="tab active" data-tab="verify">輸入驗證碼</button>
+        <button class="tab" data-tab="apply">申請使用</button>
+      </div>
+
+      <div id="verifyPane">
+        <h2>輸入驗證碼</h2>
+        <p class="sub">核准後，驗證碼會寄到你的信箱。這台裝置驗證一次後就會記住。</p>
+        <label>Email</label>
+        <input id="vEmail" type="email" autocomplete="email" placeholder="you@gmail.com">
+        <label>驗證碼（8 碼）</label>
+        <input id="vCode" class="code-input" maxlength="8" autocomplete="one-time-code" placeholder="ABCD2345">
+        <button class="btn momo" id="verifyBtn">驗證</button>
+        <div class="msg" id="verifyMsg"></div>
+        <p class="hint" style="margin-top:14px">已通過審核但換了裝置或忘記驗證碼？到「申請使用」用同一個 Email 再送一次，會直接寄新的驗證碼。</p>
+      </div>
+
+      <div id="applyPane" class="hidden">
+        <h2>申請使用</h2>
+        <p class="sub">送出後由管理者審核，核准後驗證碼會寄到你填的 Email。</p>
+        <label>名稱</label>
+        <input id="aName" maxlength="30" placeholder="你的稱呼">
+        <label>Email（通知會寄到這裡）</label>
+        <input id="aEmail" type="email" autocomplete="email" placeholder="you@gmail.com">
+        <label>申請說明（選填）</label>
+        <input id="aNote" maxlength="200" placeholder="例如：OO 公司 小王">
+        <button class="btn" id="applyBtn">送出申請</button>
+        <div class="msg" id="applyMsg"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 登入後 -->
+  <div id="mainView" class="hidden">
+    <div class="card">
+      <div class="quota">
+        <div class="quota-bar"><div class="quota-fill" id="quotaFill" style="width:0"></div></div>
+        <div class="quota-text" id="quotaText">0 / 30</div>
+      </div>
+      <p class="hint">品號、關鍵字、分類合計最多 30 個；刪除後額度立刻空出。</p>
+
+      <div class="row">
+        <div>
+          <label>追蹤類型</label>
+          <select id="fType">
+            <option value="品號">品號</option>
+            <option value="關鍵字">關鍵字</option>
+            <option value="大分類">大分類</option>
+            <option value="中分類">中分類</option>
+          </select>
+        </div>
+        <div>
+          <label id="fLabel">momo 品號或商品網址</label>
+          <input id="fContent" placeholder="例如 13883480 或貼上商品網址">
+          <select id="fL1" class="hidden"></select>
+          <select id="fL2" class="hidden" style="margin-top:8px"></select>
+          <div class="hint" id="fHint"></div>
+        </div>
+      </div>
+
+      <label>追蹤天數</label>
+      <div class="days">
+        <button class="day-btn active" data-days="30">30 天</button>
+        <button class="day-btn" data-days="60">60 天</button>
+        <button class="day-btn" data-days="90">90 天</button>
+      </div>
+
+      <button class="btn momo" id="addBtn">加入追蹤</button>
+      <div class="msg" id="addMsg"></div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title">追蹤中 <span id="activeCount"></span></div>
+      <div id="activeList"></div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title">已結束 <span>最近 30 筆</span></div>
+      <div id="endedList"></div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title">通知規則</div>
+      <ul class="rules">
+        <li><b>品號／關鍵字：</b>第一次出現在限時搶購時，開賣前約 8 分鐘寄出上特賣通知；到期再寄一封結束通知，每項合計 2 封。</li>
+        <li><b>關鍵字：</b>商品名稱包含這個詞就算符合，可用空格分開多個詞（全部都要出現）。</li>
+        <li><b>大分類／中分類：</b>每天早上寄一封，彙整前一天該分類的限時搶購商品，到期停止。</li>
+        <li>追蹤天數從加入當下開始計算。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div id="loadingView" class="card empty">載入中…</div>
+</div>
+
+<script>
+// ★ 部署前把這行換成 Apps Script「網頁應用程式」網址（結尾 /exec）
+const API_URL = 'https://script.google.com/macros/s/AKfycbw0V8mwg1QIKXZfdJjQANRgMBsKmrczPapORDEG5s5vOIFbSI8CjXLxPqhtWP6co1jI0Q/exec';
+
+const CAT_URL = 'https://raw.githubusercontent.com/jerrycp-lab/momo-sales-monitor/main/snapshots/momo_categories.csv';
+const TOKEN_KEY = 'momo_watch_token';
+const $ = id => document.getElementById(id);
+let token = '';
+let days = 30;
+let cats = null;          // { l1: [l2...] }
+let icodeNames = {};      // 品號 → 品名
+
+// ---------- 儲存 ----------
+function getToken() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
+function setToken(t) { try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch (e) {} token = t; }
+
+// ---------- API ----------
+async function api(body) {
+  if (API_URL.indexOf('http') !== 0) return { ok: false, msg: '網頁尚未設定後台網址（API_URL）' };
+  try {
+    const res = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+    return await res.json();
+  } catch (e) {
+    return { ok: false, msg: '連線失敗，請稍後再試' };
+  }
+}
+function showMsg(id, ok, text) { const el = $(id); el.className = 'msg ' + (ok ? 'ok' : 'err'); el.textContent = text; }
+function hideMsg(id) { $(id).className = 'msg'; }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+function show(view) {
+  ['loginView', 'mainView', 'loadingView'].forEach(v => $(v).classList.toggle('hidden', v !== view));
+  $('logoutBtn').classList.toggle('hidden', view !== 'mainView');
+  if (view !== 'mainView') $('who').textContent = '';
+}
+
+// ---------- 登入前 ----------
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === b));
+  $('verifyPane').classList.toggle('hidden', b.dataset.tab !== 'verify');
+  $('applyPane').classList.toggle('hidden', b.dataset.tab !== 'apply');
+});
+
+$('applyBtn').onclick = async () => {
+  const name = $('aName').value.trim(), email = $('aEmail').value.trim();
+  if (!name || !email) return showMsg('applyMsg', false, '請填寫名稱與 Email');
+  $('applyBtn').disabled = true;
+  const r = await api({ action: 'apply', name: name, email: email, note: $('aNote').value.trim() });
+  $('applyBtn').disabled = false;
+  showMsg('applyMsg', r.ok, r.msg || (r.ok ? '已送出' : '送出失敗'));
+  if (r.ok) $('vEmail').value = email;
+};
+
+$('verifyBtn').onclick = async () => {
+  const email = $('vEmail').value.trim(), code = $('vCode').value.trim();
+  if (!email || code.length !== 8) return showMsg('verifyMsg', false, '請輸入 Email 與 8 碼驗證碼');
+  $('verifyBtn').disabled = true;
+  const r = await api({ action: 'verify', email: email, code: code });
+  $('verifyBtn').disabled = false;
+  if (!r.ok) return showMsg('verifyMsg', false, r.msg || '驗證失敗');
+  setToken(r.token);
+  load();
+};
+
+$('logoutBtn').onclick = async () => {
+  if (!confirm('登出後這台裝置需要重新輸入驗證碼，確定嗎？')) return;
+  await api({ action: 'logout', token: token });
+  setToken('');
+  show('loginView');
+};
+
+// ---------- 登入後 ----------
+async function load() {
+  show('loadingView');
+  const r = await api({ action: 'list', token: token });
+  if (r.auth === false) { setToken(''); return show('loginView'); }
+  if (!r.ok) { $('loadingView').textContent = r.msg || '載入失敗'; return; }
+  render(r);
+  show('mainView');
+}
+
+function daysLeft(end) {
+  const t = new Date(end.replace(' ', 'T') + ':00+08:00').getTime();
+  return Math.max(0, Math.ceil((t - Date.now()) / 86400000));
+}
+
+function itemHtml(i, active) {
+  const name = i.type === '品號' && icodeNames[i.content] ? '<div class="item-name">' + esc(icodeNames[i.content]) + '</div>' : '';
+  let meta = esc(i.start.slice(0, 10)) + ' ～ ' + esc(i.end.slice(0, 10)) + '（' + i.days + ' 天）';
+  if (active) meta += '　剩 ' + daysLeft(i.end) + ' 天';
+  if (i.notified) meta += '<br>已通知：' + esc(i.slot || i.notified);
+  return '<div class="item">' +
+    '<span class="badge b-' + esc(i.type) + '">' + esc(i.type) + '</span>' +
+    '<div class="item-main"><div class="item-content">' + esc(i.content) + '</div>' + name +
+    '<div class="item-meta">' + meta + '</div></div>' +
+    '<span class="st st-' + esc(i.status) + '">' + esc(i.status) + '</span>' +
+    (active ? '<button class="del" data-id="' + esc(i.id) + '">刪除</button>' : '') +
+    '</div>';
+}
+
+function render(r) {
+  $('who').textContent = r.name;
+  $('quotaText').textContent = r.active + ' / ' + r.max;
+  $('quotaFill').style.width = Math.min(100, r.active / r.max * 100) + '%';
+  $('addBtn').disabled = r.active >= r.max;
+  const act = r.items.filter(i => i.status === '追蹤中' || i.status === '已通知').reverse();
+  const ended = r.items.filter(i => i.status === '已結束').reverse().slice(0, 30);
+  $('activeCount').textContent = act.length + ' 個';
+  $('activeList').innerHTML = act.length ? act.map(i => itemHtml(i, true)).join('') : '<div class="empty">還沒有追蹤項目，從上方加入第一個。</div>';
+  $('endedList').innerHTML = ended.length ? ended.map(i => itemHtml(i, false)).join('') : '<div class="empty">沒有已結束的項目</div>';
+  document.querySelectorAll('.del').forEach(b => b.onclick = () => delItem(b.dataset.id));
+}
+
+async function delItem(id) {
+  if (!confirm('確定刪除？刪除後不會寄結束通知，額度會立刻空出。')) return;
+  const r = await api({ action: 'delete', token: token, id: id });
+  if (r.auth === false) { setToken(''); return show('loginView'); }
+  if (r.ok) render(r); else alert(r.msg || '刪除失敗');
+}
+
+// 加入表單
+const LABELS = { '品號': 'momo 品號或商品網址', '關鍵字': '關鍵字', '大分類': '選擇大分類', '中分類': '選擇大分類與中分類' };
+const PH = { '品號': '例如 13883480 或貼上商品網址', '關鍵字': '例如 石頭 掃地機' };
+
+function updateForm() {
+  const t = $('fType').value;
+  const isCat = t === '大分類' || t === '中分類';
+  $('fLabel').textContent = LABELS[t];
+  $('fContent').classList.toggle('hidden', isCat);
+  $('fContent').placeholder = PH[t] || '';
+  $('fL1').classList.toggle('hidden', !isCat);
+  $('fL2').classList.toggle('hidden', t !== '中分類');
+  $('fHint').textContent = ''; $('fHint').className = 'hint';
+  if (isCat) {
+    if (!cats) { $('fHint').textContent = '分類清單載入中…'; loadCats().then(updateForm); return; }
+    fillL2();
+  }
+  hideMsg('addMsg');
+}
+
+function fillL2() {
+  const l2 = (cats[$('fL1').value] || []);
+  $('fL2').innerHTML = l2.map(x => '<option>' + esc(x) + '</option>').join('');
+}
+
+$('fType').onchange = updateForm;
+$('fL1').onchange = fillL2;
+$('fContent').oninput = () => {
+  if ($('fType').value !== '品號') return;
+  const v = $('fContent').value.trim();
+  const m = v.match(/i_code=(\d+)/) || v.match(/^(\d{5,10})$/);
+  const h = $('fHint');
+  if (m && icodeNames[m[1]]) { h.textContent = '✓ ' + icodeNames[m[1]]; h.className = 'hint found'; }
+  else if (m) { h.textContent = '品號 ' + m[1] + '（尚未在限時搶購出現過）'; h.className = 'hint'; }
+  else { h.textContent = ''; h.className = 'hint'; }
+};
+document.querySelectorAll('.day-btn').forEach(b => b.onclick = () => {
+  days = Number(b.dataset.days);
+  document.querySelectorAll('.day-btn').forEach(x => x.classList.toggle('active', x === b));
+});
+
+$('addBtn').onclick = async () => {
+  const t = $('fType').value;
+  let content = '';
+  if (t === '大分類') content = $('fL1').value;
+  else if (t === '中分類') content = $('fL1').value + '／' + $('fL2').value;
+  else content = $('fContent').value.trim();
+  if (!content || (t === '中分類' && !$('fL2').value)) return showMsg('addMsg', false, '請填寫追蹤內容');
+  $('addBtn').disabled = true;
+  const r = await api({ action: 'add', token: token, type: t, content: content, days: days });
+  $('addBtn').disabled = false;
+  if (r.auth === false) { setToken(''); return show('loginView'); }
+  if (!r.ok) return showMsg('addMsg', false, r.msg || '加入失敗');
+  render(r);
+  showMsg('addMsg', true, '已加入：' + content + '（' + days + ' 天）');
+  $('fContent').value = ''; $('fHint').textContent = '';
+};
+
+// 分類與品名（讀 repo 的分類對照表）
+function parseCsv(text) {
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(cur); cur = ''; }
+    else if (c === '\n') { row.push(cur.replace(/\r$/, '')); rows.push(row); row = []; cur = ''; }
+    else cur += c;
+  }
+  if (cur || row.length) { row.push(cur); rows.push(row); }
+  return rows;
+}
+let catPromise = null;
+function loadCats() {
+  if (catPromise) return catPromise;
+  catPromise = fetch(CAT_URL).then(r => r.text()).then(text => {
+    const rows = parseCsv(text.replace(/^﻿/, ''));
+    const h = rows[0];
+    const iI = h.indexOf('icode'), i1 = h.indexOf('cat_l1'), i2 = h.indexOf('cat_l2'), iN = h.indexOf('product_name');
+    const map = {};
+    rows.slice(1).forEach(r => {
+      if (r[iI] && r[iN]) icodeNames[r[iI]] = r[iN];
+      const a = r[i1], b = r[i2];
+      if (!a) return;
+      map[a] = map[a] || {};
+      if (b) map[a][b] = 1;
+    });
+    cats = {};
+    Object.keys(map).sort((x, y) => x.localeCompare(y, 'zh-Hant')).forEach(k => cats[k] = Object.keys(map[k]).sort((x, y) => x.localeCompare(y, 'zh-Hant')));
+    $('fL1').innerHTML = Object.keys(cats).map(x => '<option>' + esc(x) + '</option>').join('');
+  }).catch(() => { cats = {}; $('fHint').textContent = '分類清單載入失敗，請重新整理'; });
+  return catPromise;
+}
+
+// ---------- 啟動 ----------
+token = getToken();
+loadCats();
+if (token) load(); else show('loginView');
+</script>
+</body>
+</html>
