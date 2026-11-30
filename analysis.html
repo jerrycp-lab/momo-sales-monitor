@@ -879,38 +879,55 @@ function fmtMoney(v) { return '$' + Math.round(v).toLocaleString('zh-TW'); }
 let catLevel = 'cat1';
 let catSortKey = 'totalSold';
 
-let catExpanded = new Set();   // 2026-11-27 新增：展開看商品的品類（以「層級|名稱」記錄）
-const CAT_PROD_LIMIT = 30;
+// 2026-11-30：維度排行各表共用「展開看商品」
+const DIM_PROD_LIMIT = 20;
+let dimExpanded = new Set();   // 以「表名|層級|名稱」記錄展開中的列
 
 function selectCatLevel(lv) { catLevel = lv; renderCategory(getFilteredData()); }
-function toggleCatExpand(k) {
-  const id = catLevel + '|' + k;
-  if (catExpanded.has(id)) catExpanded.delete(id); else catExpanded.add(id);
-  renderCategory(getFilteredData());
+function toggleDimExpand(view, k) {
+  const id = view + '|' + (view === 'category' ? catLevel : '') + '|' + k;
+  if (dimExpanded.has(id)) dimExpanded.delete(id); else dimExpanded.add(id);
+  RENDERERS[view](getFilteredData());
+}
+function isDimOpen(view, k) { return dimExpanded.has(view + '|' + (view === 'category' ? catLevel : '') + '|' + k); }
+
+// 展開箭頭（放在每列第一格）
+function dimArrow(view, k) {
+  const open = isDimOpen(view, k);
+  return `<span style="cursor:pointer;color:var(--blue);font-weight:700;padding:0 4px" title="展開／收合這一列的商品" onclick="toggleDimExpand('${view}', this.dataset.k)" data-k="${escHtml(k)}">${open ? '▾' : '▸'}</span>`;
 }
 
-// 展開列：這個品類底下的商品，依目前排序方式排列，點商品名稱看履歷
-function catProductRows(groupData) {
-  const prods = buildProductSummary(groupData).sort((a, b) => b[catSortKey] - a[catSortKey]);
-  const trs = prods.slice(0, CAT_PROD_LIMIT).map((m, i) => `
+// 展開列：這一組的商品，依 sortKey 排序，點商品名稱看履歷
+function dimDetailRow(view, k, groupData, sortKey, colspan) {
+  if (!isDimOpen(view, k)) return '';
+  const prods = buildProductSummary(groupData).sort((a, b) => b[sortKey] - a[sortKey]);
+  const shown = prods.slice(0, DIM_PROD_LIMIT);
+  const catInfo = m => {
+    if (m.cat1 === UNCAT || !m.cat1) return '';
+    if (view === 'category') return catLevel === 'cat1' ? ' ・ ' + escHtml(m.cat2) : '';
+    return ' ・ ' + escHtml(m.cat1) + '／' + escHtml(m.cat2);
+  };
+  const trs = shown.map((m, i) => `
     <tr>
       <td style="color:var(--text-dim);font-family:'DM Mono',monospace;font-size:11px">${i + 1}</td>
-      <td><div class="prod-name" style="cursor:pointer;color:var(--blue);text-decoration:underline dotted" onclick="gotoHistory('${m.icode}')" title="點擊查看完整履歷">${escHtml(m.name)}</div><div class="prod-brand">${escHtml(m.brand)} ・ ${icodeLink(m.icode)}${catLevel === 'cat1' && m.cat1 !== UNCAT ? ' ・ ' + escHtml(m.cat2) : ''}</div></td>
+      <td><div class="prod-name" style="cursor:pointer;color:var(--blue);text-decoration:underline dotted" onclick="gotoHistory('${m.icode}')" title="點擊查看完整履歷">${escHtml(m.name)}</div><div class="prod-brand">${escHtml(m.brand)} ・ ${icodeLink(m.icode)}${catInfo(m)}</div></td>
       <td class="qty">${m.listings}</td>
       <td class="qty" style="color:var(--blue);font-weight:700">${m.totalSold}</td>
       <td class="qty">${m.avgRate.toFixed(1)}%</td>
       <td class="qty">${m.soldOutCount > 0 ? m.soldOutCount : '<span class="zero">0</span>'}</td>
       <td class="qty">$${Math.round(m.totalRevenue).toLocaleString('zh-TW')}</td>
     </tr>`).join('');
-  return `<div style="padding:8px 12px 12px 36px;background:var(--blue-lt)">
-    <table style="background:var(--surface)">
-      <thead><tr><th>#</th><th>商品名稱</th><th>上架次數</th><th>總銷售量</th><th>平均售出率</th><th>售完次數</th><th>期間營收</th></tr></thead>
-      <tbody>${trs}</tbody>
-    </table>
-    ${prods.length > CAT_PROD_LIMIT ? `<div style="padding:6px 4px 0;font-size:11px;color:var(--text-dim)">僅顯示前${CAT_PROD_LIMIT}項（共${prods.length}項），排序依上方按鈕</div>` : ''}
-  </div>`;
+  const sortLabel = ({ totalSold: '總銷售量', totalRevenue: '期間營收', avgRate: '平均售出率', listings: '上架次數' })[sortKey] || '';
+  return `<tr><td colspan="${colspan}" style="padding:0">
+    <div style="padding:8px 12px 12px 36px;background:var(--blue-lt)">
+      <div style="padding:2px 4px 6px;font-size:12px;color:var(--blue);font-weight:700">顯示 ${shown.length} / 共 ${prods.length} 項商品<span style="font-weight:400;color:var(--text-mid)">（依${sortLabel}排序）</span></div>
+      <table style="background:var(--surface)">
+        <thead><tr><th>#</th><th>商品名稱</th><th>上架次數</th><th>總銷售量</th><th>平均售出率</th><th>售完次數</th><th>期間營收</th></tr></thead>
+        <tbody>${trs}</tbody>
+      </table>
+    </div>
+  </td></tr>`;
 }
-function selectCatSort(key) { catSortKey = key; renderCategory(getFilteredData()); }
 
 function renderCategory(data) {
   const isL1 = catLevel === 'cat1';
@@ -932,10 +949,9 @@ function renderCategory(data) {
     const clickable = isL1 && s.key !== UNCAT;
     const nameCell = clickable
       ? `<td class="prod-name" style="cursor:pointer;color:var(--blue);text-decoration:underline dotted" title="點擊只看這個大類的中類" onclick="setCatFilter(this.dataset.k)" data-k="${escHtml(s.key)}">${escHtml(s.key)}</td>`
-      : `<td class="prod-name" style="cursor:pointer;${s.key === UNCAT ? 'color:var(--text-dim)' : ''}" title="點擊展開／收合商品" onclick="toggleCatExpand(this.dataset.k)" data-k="${escHtml(s.key)}">${escHtml(s.key)}</td>`;
-    const open = catExpanded.has(catLevel + '|' + s.key);
-    const arrow = `<span style="cursor:pointer;color:var(--blue);font-weight:700;padding:0 4px" title="展開／收合這個品類的商品" onclick="toggleCatExpand(this.dataset.k)" data-k="${escHtml(s.key)}">${open ? '▾' : '▸'}</span>`;
-    const detail = open ? `<tr><td colspan="8" style="padding:0">${catProductRows(data.filter(r => keyFn(r) === s.key))}</td></tr>` : '';
+      : `<td class="prod-name" style="cursor:pointer;${s.key === UNCAT ? 'color:var(--text-dim)' : ''}" title="點擊展開／收合商品" onclick="toggleDimExpand('category', this.dataset.k)" data-k="${escHtml(s.key)}">${escHtml(s.key)}</td>`;
+    const arrow = dimArrow('category', s.key);
+    const detail = dimDetailRow('category', s.key, data.filter(r => keyFn(r) === s.key), catSortKey, 8);
     return `<tr>
       <td style="color:var(--text-dim);font-family:'DM Mono',monospace;font-size:11px;white-space:nowrap">${arrow}${i + 1}</td>
       ${nameCell}
@@ -982,7 +998,8 @@ function selectBrandSort(key) {
 }
 
 function renderBrand(data) {
-  const summary = aggregateByKey(data, r => r.brand || '（無品牌）');
+  const keyFn = r => r.brand || '（無品牌）';
+  const summary = aggregateByKey(data, keyFn);
   const sorted = [...summary].sort((a, b) => b[brandSortKey] - a[brandSortKey]);
   const sortBtns = BRAND_SORT_OPTIONS.map(o =>
     `<button class="quick-btn ${o.key === brandSortKey ? 'active' : ''}" onclick="selectBrandSort('${o.key}')">${o.label}</button>`
@@ -990,15 +1007,15 @@ function renderBrand(data) {
 
   const rows = sorted.slice(0, 100).map((s, i) => `
     <tr>
-      <td style="color:var(--text-dim);font-family:'DM Mono',monospace;font-size:11px">${i + 1}</td>
-      <td class="prod-name">${s.key}</td>
+      <td style="color:var(--text-dim);font-family:'DM Mono',monospace;font-size:11px;white-space:nowrap">${dimArrow('brand', s.key)}${i + 1}</td>
+      <td class="prod-name" style="cursor:pointer" title="點擊展開／收合商品" onclick="toggleDimExpand('brand', this.dataset.k)" data-k="${escHtml(s.key)}">${escHtml(s.key)}</td>
       <td class="qty">${s.productCount}</td>
       <td class="qty">${s.listings}</td>
       <td class="qty" style="color:var(--blue);font-weight:700">${s.totalSold}</td>
       <td>${miniBar(s.avgRate, 100, 'var(--blue)')}</td>
       <td class="qty">${s.soldOutCount}（${s.soldOutRate.toFixed(0)}%）</td>
       <td class="qty">${fmtMoney(s.totalRevenue)}</td>
-    </tr>
+    </tr>${dimDetailRow('brand', s.key, data.filter(r => keyFn(r) === s.key), brandSortKey, 8)}
   `).join('');
 
   document.getElementById('view-brand').innerHTML = `
@@ -1028,14 +1045,14 @@ function renderSlot(data) {
 
   const trs = rows.map(r => `
     <tr>
-      <td><span class="slot-tag ${slotTagClass(r.key)}">${r.key}</span></td>
+      <td style="white-space:nowrap;cursor:pointer" title="點擊展開／收合商品" onclick="toggleDimExpand('slot', this.dataset.k)" data-k="${escHtml(r.key)}">${dimArrow('slot', r.key).replace(/onclick="[^"]*"/, '')}<span class="slot-tag ${slotTagClass(r.key)}">${r.key}</span></td>
       <td class="qty">${r.listings}</td>
       <td class="qty">${r.productCount}</td>
       <td class="qty" style="color:var(--blue);font-weight:700">${r.totalSold}</td>
       <td>${miniBar(r.avgRate, 100, 'var(--green)')}</td>
       <td class="qty">${r.soldOutCount}（${r.soldOutRate.toFixed(0)}%）</td>
       <td class="qty">${fmtMoney(r.totalRevenue)}</td>
-    </tr>
+    </tr>${dimDetailRow('slot', r.key, data.filter(x => x.slot === r.key), 'totalSold', 7)}
   `).join('');
 
   document.getElementById('view-slot').innerHTML = `
@@ -1073,14 +1090,14 @@ function renderWeekday(data) {
   const trs = rows.map(r => {
     const isWeekend = r.key === 0 || r.key === 6;
     return `<tr style="${isWeekend ? 'background:var(--bg)' : ''}">
-      <td class="prod-name">${WEEKDAY_LABELS[r.key]}</td>
+      <td class="prod-name" style="white-space:nowrap;cursor:pointer" title="點擊展開／收合商品" onclick="toggleDimExpand('weekday', this.dataset.k)" data-k="${r.key}">${dimArrow('weekday', String(r.key)).replace(/onclick="[^"]*"/, '')}${WEEKDAY_LABELS[r.key]}</td>
       <td class="qty">${r.listings}</td>
       <td class="qty">${r.productCount}</td>
       <td class="qty" style="color:var(--blue);font-weight:700">${r.totalSold}</td>
       <td>${miniBar(r.avgRate, 100, 'var(--orange)')}</td>
       <td class="qty">${r.soldOutCount}（${r.soldOutRate.toFixed(0)}%）</td>
       <td class="qty">${fmtMoney(r.totalRevenue)}</td>
-    </tr>`;
+    </tr>${dimDetailRow('weekday', String(r.key), data.filter(x => weekdayKey(x.date) === r.key), 'totalSold', 7)}`;
   }).join('');
 
   document.getElementById('view-weekday').innerHTML = `
@@ -1111,21 +1128,21 @@ function renderPrice(data) {
   const totalListings = data.length || 1;
   const rows = PRICE_BANDS.map((b, idx) => {
     const s = map[idx] || { listings: 0, productCount: 0, totalSold: 0, totalRevenue: 0, avgRate: 0, soldOutCount: 0, soldOutRate: 0 };
-    return { ...s, label: b.label };
+    return { ...s, label: b.label, idx };
   });
 
   const best = [...rows].filter(r => r.listings > 0).sort((a, b) => b.avgRate - a.avgRate)[0];
 
   const trs = rows.map(r => `
     <tr>
-      <td class="prod-name">${r.label}</td>
+      <td class="prod-name" style="white-space:nowrap;cursor:pointer" title="點擊展開／收合商品" onclick="toggleDimExpand('price', this.dataset.k)" data-k="${r.idx}">${dimArrow('price', String(r.idx)).replace(/onclick="[^"]*"/, '')}${r.label}</td>
       <td class="qty">${r.listings}（${(r.listings / totalListings * 100).toFixed(0)}%）</td>
       <td class="qty">${r.productCount}</td>
       <td class="qty" style="color:var(--blue);font-weight:700">${r.totalSold}</td>
       <td>${miniBar(r.avgRate, 100, 'var(--momo)')}</td>
       <td class="qty">${r.soldOutCount}（${r.soldOutRate.toFixed(0)}%）</td>
       <td class="qty">${fmtMoney(r.totalRevenue)}</td>
-    </tr>
+    </tr>${dimDetailRow('price', String(r.idx), data.filter(x => priceBandIndex(x.price) === r.idx), 'totalSold', 7)}
   `).join('');
 
   document.getElementById('view-price').innerHTML = `
