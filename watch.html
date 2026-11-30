@@ -2,6 +2,8 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
+<script>window.MOMO_AUTH_PAGE = true;</script>
+<script src="auth.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>momo 特賣追蹤</title>
 <style>
@@ -113,7 +115,7 @@ input:focus,select:focus{border-color:var(--blue);}
 
       <div id="verifyPane">
         <h2>輸入驗證碼</h2>
-        <p class="sub">核准後，驗證碼會寄到你的信箱。這台裝置驗證一次後就會記住。</p>
+        <p class="sub">即時監控、交叉分析、特賣追蹤共用同一組驗證碼。核准後，驗證碼會寄到你的信箱；這台裝置驗證一次後就會記住。</p>
         <label>Email</label>
         <input id="vEmail" type="email" autocomplete="email" placeholder="you@gmail.com">
         <label>驗證碼（8 碼）</label>
@@ -202,8 +204,7 @@ input:focus,select:focus{border-color:var(--blue);}
 </div>
 
 <script>
-// ★ 部署前把這行換成 Apps Script「網頁應用程式」網址（結尾 /exec）
-const API_URL = 'https://script.google.com/macros/s/AKfycbw0V8mwg1QIKXZfdJjQANRgMBsKmrczPapORDEG5s5vOIFbSI8CjXLxPqhtWP6co1jI0Q/exec';
+const API_URL = window.momoAuth.API_URL;   // 後台網址統一在 auth.js 設定
 
 const CAT_URL = 'https://raw.githubusercontent.com/jerrycp-lab/momo-sales-monitor/main/snapshots/momo_categories.csv';
 const TOKEN_KEY = 'momo_watch_token';
@@ -215,7 +216,12 @@ let icodeNames = {};      // 品號 → 品名
 
 // ---------- 儲存 ----------
 function getToken() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
-function setToken(t) { try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch (e) {} token = t; }
+function setToken(t) { try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch (e) {} if (!t) window.momoAuth.clear(); token = t; }
+// 從即時監控／交叉分析被導過來登入的，驗證後回原頁（只允許站內頁面）
+function nextPage() {
+  const n = new URLSearchParams(location.search).get('next') || '';
+  return /^(dashboard|analysis)\.html([?#].*)?$/.test(n) ? n : '';
+}
 
 // ---------- API ----------
 async function api(body) {
@@ -262,6 +268,8 @@ $('verifyBtn').onclick = async () => {
   $('verifyBtn').disabled = false;
   if (!r.ok) return showMsg('verifyMsg', false, r.msg || '驗證失敗');
   setToken(r.token);
+  window.momoAuth.markOk(r.name);
+  if (nextPage()) return location.replace(nextPage());
   load();
 };
 
@@ -278,6 +286,7 @@ async function load() {
   const r = await api({ action: 'list', token: token });
   if (r.auth === false) { setToken(''); return show('loginView'); }
   if (!r.ok) { $('loadingView').textContent = r.msg || '載入失敗'; return; }
+  window.momoAuth.markOk(r.name);
   render(r);
   show('mainView');
 }
