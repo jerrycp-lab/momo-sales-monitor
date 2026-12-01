@@ -78,7 +78,34 @@ input:focus,select:focus{border-color:var(--blue);}
 .empty{color:var(--text-dim);text-align:center;padding:20px 0;font-size:13px;}
 .rules{font-size:12px;color:var(--text-mid);line-height:1.8;padding-left:18px;}
 .hidden{display:none !important;}
+/* 追蹤明細 */
+.q-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;}
+.q-btn{padding:6px 12px;border-radius:7px;border:1px solid var(--border2);background:#fff;font-family:inherit;font-size:13px;cursor:pointer;color:var(--text-mid);}
+.q-btn.active{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700;}
+.q-date{width:auto;padding:6px 10px;font-size:13px;}
+.q-row select{width:auto;max-width:100%;padding:6px 10px;font-size:13px;}
+.q-row .btn{width:auto;margin-top:0;padding:7px 18px;font-size:14px;}
+.d-item{border-top:1px solid var(--border);padding:12px 0 4px;}
+.d-item:first-child{border-top:none;}
+.d-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;}
+.d-head .cnt{margin-left:auto;font-size:12px;color:var(--text-dim);}
+.d-note{font-size:12px;color:var(--text-dim);margin:2px 0 6px;}
+.d-day summary{cursor:pointer;font-size:13px;font-weight:500;color:var(--text-mid);padding:6px 0;}
+.d-day summary span{color:var(--text-dim);font-weight:400;}
+.p-row{display:flex;gap:10px;align-items:baseline;padding:7px 0;border-bottom:1px dashed var(--border);font-size:13px;}
+.p-row:last-child{border-bottom:none;}
+.p-when{font-family:'DM Mono',monospace;font-size:12px;color:var(--text-mid);white-space:nowrap;min-width:86px;}
+.p-name{flex:1;min-width:0;}
+.p-name a{color:var(--text);text-decoration:none;}
+.p-name a:hover{color:var(--momo);text-decoration:underline;}
+.p-num{white-space:nowrap;text-align:right;font-size:12px;color:var(--text-mid);}
+.p-num b{color:var(--momo);font-size:13px;}
+.tag-up{font-size:11px;background:var(--orange-lt);color:var(--orange);border-radius:4px;padding:1px 6px;margin-left:4px;}
 @media (max-width:600px){
+  .p-row{flex-wrap:wrap;}
+  .p-when{min-width:0;}
+  .p-num{margin-left:auto;}
+  .p-name{flex-basis:100%;order:3;}
   .topbar{padding:0 16px;}
   .topbar-nav{display:none;}
   .row{grid-template-columns:1fr;gap:0;}
@@ -184,6 +211,25 @@ input:focus,select:focus{border-color:var(--blue);}
       <div id="activeList"></div>
     </div>
 
+    <div class="card" id="detailCard">
+      <div class="sec-title">追蹤明細 <span>查詢期間最長 90 天</span></div>
+      <div class="q-row">
+        <button class="q-btn" data-range="7">7 天</button>
+        <button class="q-btn active" data-range="30">30 天</button>
+        <button class="q-btn" data-range="60">60 天</button>
+        <button class="q-btn" data-range="90">90 天</button>
+      </div>
+      <div class="q-row">
+        <input type="date" id="qFrom" class="q-date"> ～ <input type="date" id="qTo" class="q-date">
+      </div>
+      <div class="q-row">
+        <select id="qItem"><option value="">全部追蹤項目</option></select>
+        <button class="btn" id="qBtn">查詢</button>
+      </div>
+      <div class="hint" id="qHint">選好期間後按「查詢」。會下載約 1 MB 的資料，在你的瀏覽器裡比對，不佔用系統資源。</div>
+      <div id="detailList"></div>
+    </div>
+
     <div class="card">
       <div class="sec-title">已結束 <span>最近 30 筆</span></div>
       <div id="endedList"></div>
@@ -213,6 +259,8 @@ let token = '';
 let days = 30;
 let cats = null;          // { l1: [l2...] }
 let icodeNames = {};      // 品號 → 品名
+let icodeCat = {};        // 品號 → [大分類, 中分類]
+let myItems = [];         // 自己的追蹤項目（不含已刪除）
 
 // ---------- 儲存 ----------
 function getToken() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
@@ -321,6 +369,11 @@ function render(r) {
   $('activeList').innerHTML = act.length ? act.map(i => itemHtml(i, true)).join('') : '<div class="empty">還沒有追蹤項目，從上方加入第一個。</div>';
   $('endedList').innerHTML = ended.length ? ended.map(i => itemHtml(i, false)).join('') : '<div class="empty">沒有已結束的項目</div>';
   document.querySelectorAll('.del').forEach(b => b.onclick = () => delItem(b.dataset.id));
+  myItems = r.items.slice().reverse();
+  const sel = $('qItem'), cur = sel.value;
+  sel.innerHTML = '<option value="">全部追蹤項目</option>' + myItems.map(i =>
+    '<option value="' + esc(i.id) + '">' + esc(i.type + '：' + i.content) + (i.status === '已結束' ? '（已結束）' : '') + '</option>').join('');
+  if (myItems.some(i => i.id === cur)) sel.value = cur;
 }
 
 async function delItem(id) {
@@ -413,6 +466,7 @@ function loadCats() {
     rows.slice(1).forEach(r => {
       if (r[iI] && r[iN]) icodeNames[r[iI]] = r[iN];
       const a = r[i1], b = r[i2];
+      if (r[iI] && a) icodeCat[r[iI]] = [a, b || ''];
       if (!a) return;
       map[a] = map[a] || {};
       if (b) map[a][b] = 1;
@@ -423,6 +477,153 @@ function loadCats() {
   }).catch(() => { cats = {}; $('fHint').textContent = '分類清單載入失敗，請重新整理'; });
   return catPromise;
 }
+
+// ---------- 追蹤明細（在瀏覽器即時重算，不存資料） ----------
+const DATA_BASE = 'https://raw.githubusercontent.com/jerrycp-lab/momo-sales-monitor/main/snapshots/';
+const MAX_RANGE = 90;
+const SLOTS = ['0000', '0700', '1100', '1400', '1800', '2200'];
+const SLOT_HOURS = { '0000': 7, '0700': 4, '1100': 3, '1400': 4, '1800': 4, '2200': 2 };   // 每檔長度
+let productsPromise = null;
+
+function twNow() { return new Date(Date.now() + 8 * 3600000); }                 // 用 UTC 欄位表示台北時間
+function ymd(d) { return d.toISOString().slice(0, 10); }                       // 2026-12-01
+function addD(s, n) { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return ymd(d); }
+function diffD(a, b) { return Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 86400000); }
+
+function setRange(n) {
+  const today = ymd(twNow());
+  $('qTo').value = today;
+  $('qFrom').value = addD(today, -(n - 1));
+  document.querySelectorAll('.q-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.range) === n));
+}
+document.querySelectorAll('.q-btn').forEach(b => b.onclick = () => { setRange(Number(b.dataset.range)); runDetail(); });
+['qFrom', 'qTo'].forEach(id => $(id).onchange = () => document.querySelectorAll('.q-btn').forEach(b => b.classList.remove('active')));
+$('qItem').onchange = () => { if ($('detailList').innerHTML) runDetail(); };
+$('qBtn').onclick = runDetail;
+
+function rowsToObjs(text) {
+  const rows = parseCsv(text.replace(/^﻿/, ''));
+  const h = rows[0] || [];
+  return rows.slice(1).filter(r => r.length > 1).map(r => { const o = {}; h.forEach((k, i) => o[k] = r[i]); return o; });
+}
+
+// 已結束的檔期讀 all_results.csv；今天還沒結算的檔期與下一檔（預抓）讀 _open.csv
+function loadProducts() {
+  if (productsPromise) return productsPromise;
+  productsPromise = (async () => {
+    const res = await fetch(DATA_BASE + 'all_results.csv?t=' + Math.floor(Date.now() / 600000));
+    if (!res.ok) throw new Error('資料下載失敗');
+    const list = rowsToObjs(await res.text()).map(r => ({
+      date: r.date.replace(/\//g, '-'), slot: r.slot, icode: r.icode, brand: r.brand, name: r.name,
+      discount: r.discount, price: r.price, qty: r.qty_open
+    }));
+    const have = new Set(list.map(p => p.date + ' ' + p.slot));
+    const now = twNow(), today = ymd(now);
+    const want = [];
+    SLOTS.forEach(s => want.push([addD(today, -1), s]));   // 昨天晚上的檔期可能還沒結算
+    SLOTS.forEach(s => want.push([today, s]));
+    if (now.getUTCHours() >= 22) want.push([addD(today, 1), '0000']);
+    await Promise.all(want.map(async ([d, s]) => {
+      const label = s.slice(0, 2) + ':' + s.slice(2);
+      if (have.has(d + ' ' + label)) return;
+      try {
+        const r = await fetch(DATA_BASE + 'momo_' + d.replace(/-/g, '') + '_' + s + '_open.csv?t=' + Math.floor(Date.now() / 300000));
+        if (!r.ok) return;
+        rowsToObjs(await r.text()).forEach(o => list.push({
+          date: d, slot: label, icode: o.icode, brand: o.brand, name: o.name,
+          discount: o.discount, price: o.price, qty: o.qty, upcoming: true
+        }));
+      } catch (e) {}
+    }));
+    return list;
+  })();
+  productsPromise.catch(() => { productsPromise = null; });
+  return productsPromise;
+}
+
+function matchItem(it, p) {
+  if (it.type === '品號') return p.icode === it.content;
+  if (it.type === '關鍵字') {
+    const text = ((p.brand || '') + ' ' + (p.name || '')).toLowerCase();
+    const words = it.content.toLowerCase().split(/\s+/).filter(Boolean);
+    return words.length > 0 && words.every(w => text.indexOf(w) >= 0);
+  }
+  const c = icodeCat[p.icode];
+  if (!c) return false;
+  if (it.type === '大分類') return c[0] === it.content;
+  const parts = it.content.split('／');
+  return c[0] === parts[0] && c[1] === parts[1];
+}
+
+function slotEnd(p) {
+  const h = Number(p.slot.slice(0, 2)) + SLOT_HOURS[p.slot.replace(':', '')];
+  return (h >= 24 ? addD(p.date, 1) : p.date) + ' ' + String(h % 24).padStart(2, '0') + ':00';
+}
+// 檔期與追蹤期間有重疊才算
+function slotInTrack(p, it) {
+  return slotEnd(p) > it.start && (p.date + ' ' + p.slot) <= it.end;
+}
+function nowStr() { return twNow().toISOString().slice(0, 16).replace('T', ' '); }
+
+function money(v) { return /^\d+$/.test(v || '') ? '$' + Number(v).toLocaleString() : esc(v || '—'); }
+function prodRow(p, showDate) {
+  const when = (showDate ? p.date.slice(5).replace('-', '/') + ' ' : '') + p.slot;
+  const url = 'https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=' + encodeURIComponent(p.icode);
+  return '<div class="p-row"><span class="p-when">' + esc(when) + '</span>' +
+    '<span class="p-name"><a href="' + url + '" target="_blank" rel="noopener">' + esc((p.brand || '') + ' ' + (p.name || '')) + '</a>' +
+    (slotEnd(p) > nowStr() ? '<span class="tag-up">' + ((p.date + ' ' + p.slot) > nowStr() ? '即將開賣' : '進行中') + '</span>' : '') + '</span>' +
+    '<span class="p-num"><b>' + money(p.price) + '</b> ' + esc(p.discount || '') +
+    (/^\d+$/.test(p.qty || '') ? '・' + Number(p.qty).toLocaleString() + ' 組' : '') + '</span></div>';
+}
+
+async function runDetail() {
+  const from = $('qFrom').value, to = $('qTo').value, hint = $('qHint');
+  if (!from || !to) { hint.textContent = '請選擇開始與結束日期'; return; }
+  if (from > to) { hint.textContent = '開始日期不能晚於結束日期'; return; }
+  if (diffD(from, to) + 1 > MAX_RANGE) { hint.textContent = '查詢期間最長 ' + MAX_RANGE + ' 天，請縮短範圍'; return; }
+  const sel = $('qItem').value;
+  const items = myItems.filter(i => !sel || i.id === sel)
+    .filter(i => i.start.slice(0, 10) <= to && i.end.slice(0, 10) >= from);
+  if (!items.length) { hint.textContent = '這段期間沒有你的追蹤項目'; $('detailList').innerHTML = ''; return; }
+
+  $('qBtn').disabled = true;
+  hint.textContent = '資料載入中…';
+  let products;
+  try {
+    await loadCats();
+    products = await loadProducts();
+  } catch (e) {
+    hint.textContent = '資料載入失敗，請稍後再試';
+    $('qBtn').disabled = false;
+    return;
+  }
+  $('qBtn').disabled = false;
+
+  const inRange = products.filter(p => p.date >= from && p.date <= to);
+  let total = 0;
+  const html = items.map(it => {
+    const hits = inRange.filter(p => slotInTrack(p, it) && matchItem(it, p))
+      .sort((a, b) => (b.date + b.slot).localeCompare(a.date + a.slot));
+    total += hits.length;
+    const days = {};
+    hits.forEach(p => (days[p.date] = days[p.date] || []).push(p));
+    const dayKeys = Object.keys(days);
+    let body;
+    if (!hits.length) body = '<div class="d-note">這段期間沒有出現在限時搶購。</div>';
+    else if (hits.length <= 20) body = hits.map(p => prodRow(p, true)).join('');
+    else body = dayKeys.map(d => '<details class="d-day"><summary>' + esc(d.replace(/-/g, '/')) +
+      ' <span>' + days[d].length + ' 項</span></summary>' + days[d].map(p => prodRow(p, false)).join('') + '</details>').join('');
+    const isCat = it.type === '大分類' || it.type === '中分類';
+    return '<div class="d-item"><div class="d-head"><span class="badge b-' + esc(it.type) + '">' + esc(it.type) + '</span>' +
+      '<b>' + esc(it.content) + '</b><span class="cnt">' + hits.length + ' 項' + (dayKeys.length > 1 ? '・' + dayKeys.length + ' 天' : '') + '</span></div>' +
+      '<div class="d-note">追蹤 ' + esc(it.start.slice(0, 10)) + ' ～ ' + esc(it.end.slice(0, 10)) + '・' + esc(it.status) +
+      (isCat ? '・剛上架的新商品要開檔後才有分類，可能晚一點才出現' : '') + '</div>' + body + '</div>';
+  }).join('');
+  $('detailList').innerHTML = html;
+  hint.textContent = from.replace(/-/g, '/') + ' ～ ' + to.replace(/-/g, '/') + '，' + items.length + ' 個項目，共 ' + total + ' 筆。價格、組數為開檔時的資料，不含售出量。';
+}
+
+setRange(30);
 
 // ---------- 啟動 ----------
 token = getToken();
