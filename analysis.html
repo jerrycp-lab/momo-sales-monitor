@@ -42,6 +42,7 @@ body{background:var(--bg);color:var(--text);font-family:'Noto Sans TC',sans-seri
 .q-label{font-size:13px;font-weight:700;color:var(--text-mid);white-space:nowrap;}
 .q-date{padding:6px 12px;border-radius:7px;border:1px solid var(--border2);font-family:inherit;font-size:13px;color:var(--text);background:var(--bg);outline:none;cursor:pointer;}
 .q-date:focus{border-color:var(--blue);}
+#monthPick.active{background:var(--purple);border-color:var(--purple);color:#fff;}
 .q-sep{color:var(--text-dim);}
 .quick-btn{padding:5px 12px;border-radius:6px;font-size:12px;cursor:pointer;border:1px solid var(--border);background:transparent;font-family:inherit;color:var(--text-dim);transition:all .15s;font-weight:600;}
 .quick-btn:hover{border-color:var(--purple);color:var(--purple);}
@@ -147,7 +148,7 @@ th[data-formula]:last-child:hover::after,th[data-formula]:nth-last-child(2):hove
     <div style="display:flex;gap:5px;flex-wrap:wrap;" id="quickBtns">
       <button class="quick-btn active" onclick="selectQuickRange(7,this)">近7天</button>
       <button class="quick-btn" onclick="selectQuickRange(30,this)">近30天</button>
-      <button class="quick-btn" onclick="selectQuickRange('month',this)">本月</button>
+      <select id="monthPick" class="q-date" style="padding:4px 8px;font-size:12px;font-weight:600" onchange="selectMonth(this.value)" title="選一個月份，起訖日自動設為該月 1 日～月底（本月到今天）"><option value="">選月份</option></select>
     </div>
     <span class="q-label">🏷️ 品類</span>
     <select id="catL1Filter" class="q-date" onchange="onCatL1Change()"><option value="">全部大類</option></select>
@@ -276,8 +277,10 @@ async function loadData() {
       .then(t => { if (t) MomoDates.build(allData, t.replace(/^\uFEFF/, '').split(/\r?\n/).slice(1).map(l => { const v = l.split(','); return { date: v[0], slot: v[1] }; })); })
       .catch(() => {});
     startInput.max = endInput.max = fmtLocalDate(new Date());
+    fillMonthOptions();
     applyQuickRange(7);
     document.querySelectorAll('#quickBtns .quick-btn').forEach((b, i) => b.classList.toggle('active', i === 0));
+    clearMonthPick();
 
     document.getElementById('lastUpdate').textContent = '最後載入：' + new Date().toLocaleTimeString('zh-TW');
     document.getElementById('csvLastUpdate').textContent = `資料範圍：${earliestDate} ～ ${latestDate}`;
@@ -506,14 +509,51 @@ function applyQuickRange(range) {
   }
 }
 
+// ── 月份選擇（2026-12-02：取代原「本月」按鈕）──
+function fillMonthOptions() {
+  const sel = document.getElementById('monthPick');
+  const months = [...new Set(allData.map(r => (r.date || '').slice(0, 7)).filter(m => /^\d{4}\/\d{2}$/.test(m)))].sort().reverse();
+  const now = new Date();
+  const thisMonth = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}`;
+  if (!months.includes(thisMonth)) months.unshift(thisMonth);
+  sel.innerHTML = '<option value="">選月份</option>' + months.map(m => {
+    const [y, mo] = m.split('/');
+    return `<option value="${m}">${y}年${Number(mo)}月${m === thisMonth ? '（本月）' : ''}</option>`;
+  }).join('');
+}
+
+function clearMonthPick() {
+  const sel = document.getElementById('monthPick');
+  if (!sel) return;
+  sel.value = '';
+  sel.classList.remove('active');
+}
+
+function selectMonth(ym) {
+  const sel = document.getElementById('monthPick');
+  if (!ym) { sel.classList.remove('active'); return; }
+  const [y, m] = ym.split('/').map(Number);
+  const first = new Date(y, m - 1, 1);
+  const last = new Date(y, m, 0);              // 該月最後一天
+  const today = new Date();
+  const end = last > today ? today : last;     // 本月只到今天
+  document.getElementById('startDate').value = fmtLocalDate(first);
+  document.getElementById('endDate').value = fmtLocalDate(end);
+  document.querySelectorAll('#quickBtns .quick-btn').forEach(b => b.classList.remove('active'));
+  sel.classList.add('active');
+  renderCurrentView();
+}
+
 function selectQuickRange(range, btn) {
   document.querySelectorAll('#quickBtns .quick-btn').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
+  clearMonthPick();
   applyQuickRange(range);
   renderCurrentView();
 }
 
 function onManualDateChange() {
+  clearMonthPick();
   document.querySelectorAll('#quickBtns .quick-btn').forEach(b => b.classList.remove('active'));
   renderCurrentView();
 }
