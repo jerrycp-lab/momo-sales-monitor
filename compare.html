@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 程式作業，通路對照</title><meta name="robots" content="noindex, nofollow">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=DM+Mono:wght@400;500&display=swap');
+:root {
+  --bg:#f0f4f8; --surface:#fff; --border:#e2e8f0; --border2:#cbd5e1;
+  --text:#1e293b; --text-mid:#475569; --text-dim:#94a3b8;
+  --blue:#2563eb; --blue-lt:#dbeafe;
+  --green:#16a34a; --green-lt:#dcfce7;
+  --orange:#ea580c; --orange-lt:#ffedd5;
+  --red:#dc2626; --red-lt:#fee2e2;
+  --amber:#b45309; --amber-lt:#fef3c7;
+  --momo:#e84393; --momo-lt:#fce7f3;
+  --pchome:#d9480f; --pchome-lt:#fff4e6;
+  --yahoo:#6741d9; --yahoo-lt:#f3f0ff;
+  --purple:#7c3aed; --purple-lt:#ede9fe;
+  --radius:10px; --shadow:0 1px 3px rgba(0,0,0,.08);
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--bg);color:var(--text);font-family:'Noto Sans TC',sans-serif;font-size:13px;}
+::-webkit-scrollbar{width:5px;} ::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px;}
+
+/* TOPBAR（與即時監控／交叉分析一致） */
+.topbar{background:#1a3a5c;color:#fff;padding:0 24px;height:52px;display:flex;align-items:center;justify-content:space-between;}
+.topbar-logo{font-size:15px;font-weight:700;display:flex;align-items:center;gap:10px;}
+.topbar-logo .icon{width:32px;height:32px;border-radius:8px;background:var(--purple);display:flex;align-items:center;justify-content:center;font-size:16px;}
+.topbar-nav{display:flex;gap:6px;margin-left:18px;}
+.topbar-nav a{color:rgba(255,255,255,.65);text-decoration:none;font-size:12px;padding:6px 12px;border-radius:7px;transition:all .15s;}
+.topbar-nav a:hover{background:rgba(255,255,255,.08);color:#fff;}
+.topbar-nav a.active{background:rgba(255,255,255,.14);color:#fff;font-weight:700;}
+.topbar-right{display:flex;align-items:center;gap:16px;font-size:12px;color:rgba(255,255,255,.6);}
+.live-dot{width:7px;height:7px;border-radius:50%;background:#4ade80;animation:blink 2s infinite;display:inline-block;margin-right:4px;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+.content{padding:20px 24px;max-width:1400px;margin:0 auto;}
+
+/* 查詢列 */
+.query-bar{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 20px;margin-bottom:16px;display:flex;align-items:center;gap:12px;box-shadow:var(--shadow);flex-wrap:wrap;}
+.q-label{font-size:13px;font-weight:700;color:var(--text-mid);white-space:nowrap;}
+.q-date,.q-input,.q-select{padding:6px 12px;border-radius:7px;border:1px solid var(--border2);font-family:inherit;font-size:13px;color:var(--text);background:var(--bg);outline:none;}
+.q-date:focus,.q-input:focus,.q-select:focus{border-color:var(--blue);}
+.q-input{min-width:200px;}
+.q-sep{color:var(--text-dim);}
+.quick-btn{padding:5px 12px;border-radius:6px;font-size:12px;cursor:pointer;border:1px solid var(--border);background:transparent;font-family:inherit;color:var(--text-dim);transition:all .15s;font-weight:600;}
+.quick-btn:hover{border-color:var(--purple);color:var(--purple);}
+.quick-btn.active{background:var(--purple);color:#fff;border-color:var(--purple);}
+.q-right{margin-left:auto;display:flex;align-items:center;gap:10px;}
+.reload-btn{padding:6px 14px;border-radius:7px;background:var(--blue);color:#fff;border:none;font-size:12px;cursor:pointer;font-family:inherit;}
+.reload-btn:hover{background:#1d4ed8;}
+.chk{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-mid);cursor:pointer;white-space:nowrap;}
+.chk input{accent-color:var(--purple);}
+
+/* 主分頁 */
+.main-tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;}
+.main-tab{padding:10px 20px;border-radius:var(--radius);font-size:14px;font-weight:700;cursor:pointer;border:1px solid var(--border);background:var(--surface);color:var(--text-mid);box-shadow:var(--shadow);transition:all .15s;font-family:inherit;}
+.main-tab:hover{border-color:var(--purple);color:var(--purple);}
+.main-tab.active{background:var(--purple);color:#fff;border-color:var(--purple);}
+.main-tab .cnt{font-family:'DM Mono',monospace;font-size:12px;margin-left:6px;opacity:.85;}
+
+/* 卡片 */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;margin-bottom:16px;}
+.card-header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border);flex-wrap:wrap;}
+.card-title{font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.card-note{font-size:11px;color:var(--text-dim);}
+.note-bar{background:var(--amber-lt);color:var(--amber);border-radius:8px;padding:8px 12px;font-size:12px;margin-bottom:12px;}
+
+/* 平台標籤 */
+.pf{display:inline-block;padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;white-space:nowrap;}
+.pf-momo{background:var(--momo-lt);color:var(--momo);}
+.pf-pchome{background:var(--pchome-lt);color:var(--pchome);}
+.pf-yahoo{background:var(--yahoo-lt);color:var(--yahoo);}
+.slot-tag{font-family:'DM Mono',monospace;font-size:10px;padding:1px 5px;border-radius:3px;background:#f1f5f9;color:var(--text-mid);white-space:nowrap;}
+.disc-badge{display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;font-weight:700;background:var(--orange-lt);color:var(--orange);white-space:nowrap;}
+.lvl{display:inline-block;padding:2px 8px;border-radius:5px;font-size:11px;font-weight:700;}
+.lvl-red{background:var(--red-lt);color:var(--red);}
+.lvl-yel{background:var(--amber-lt);color:var(--amber);}
+.key-tag{font-size:11px;padding:2px 8px;border-radius:5px;background:var(--blue-lt);color:var(--blue);font-weight:600;}
+.cat-tag{font-size:10px;padding:1px 6px;border-radius:4px;background:#f1f5f9;color:var(--text-mid);}
+mark.spec{background:#fef08a;color:#713f12;border-radius:3px;padding:0 2px;font-weight:600;}
+.price{font-family:'DM Mono',monospace;font-weight:600;font-size:13px;}
+.price-o{font-family:'DM Mono',monospace;font-size:11px;color:var(--text-dim);text-decoration:line-through;}
+.lowest{display:inline-block;margin-left:4px;font-size:10px;font-weight:700;color:var(--green);background:var(--green-lt);padding:1px 5px;border-radius:3px;}
+a.plink{color:var(--text);text-decoration:none;}
+a.plink:hover{color:var(--blue);text-decoration:underline;}
+
+/* 撞品提醒 */
+.day-nav{display:flex;align-items:center;gap:8px;}
+.day-btn{width:30px;height:30px;border-radius:7px;border:1px solid var(--border2);background:var(--surface);cursor:pointer;font-size:14px;color:var(--text-mid);font-family:inherit;}
+.day-btn:disabled{opacity:.35;cursor:default;}
+.day-label{font-family:'DM Mono',monospace;font-size:15px;font-weight:600;min-width:110px;text-align:center;}
+.sum-chip{font-size:12px;font-weight:700;padding:4px 10px;border-radius:6px;}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));}
+.col{padding:10px 14px;border-right:1px solid var(--border);min-width:0;}
+.col:last-child{border-right:none;}
+.col-head{font-size:11px;font-weight:700;margin-bottom:6px;display:flex;align-items:center;gap:6px;}
+.col-empty{color:var(--text-dim);font-size:12px;padding:6px 0;}
+.item{padding:6px 0;border-top:1px dashed var(--border);}
+.col-head + .item{border-top:none;}
+.item-name{font-size:12px;line-height:1.55;margin-bottom:3px;word-break:break-word;}
+.item-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.mini-row{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 16px;border-top:1px solid var(--border);font-size:12px;}
+.mini-row:first-child{border-top:none;}
+
+/* 表格 */
+.tbl-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;}
+thead th{padding:9px 12px;text-align:left;font-size:10px;color:var(--text-dim);letter-spacing:.8px;background:#f8fafc;border-bottom:1px solid var(--border);font-weight:500;white-space:nowrap;}
+tbody tr{border-bottom:1px solid var(--border);}
+tbody tr:last-child{border-bottom:none;}
+tbody tr:hover{background:#f8fafc;}
+tbody td{padding:8px 12px;vertical-align:middle;}
+td.num,th.num{text-align:right;font-family:'DM Mono',monospace;}
+.date-row td{background:#f8fafc;font-weight:700;font-size:12px;color:var(--text-mid);padding:6px 12px;}
+.brand-link{color:var(--blue);cursor:pointer;font-weight:600;}
+.brand-link:hover{text-decoration:underline;}
+
+/* 統計卡 */
+.stat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px;}
+.stat-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;box-shadow:var(--shadow);border-top:3px solid var(--border2);}
+.sc-label{font-size:11px;color:var(--text-dim);margin-bottom:4px;}
+.sc-val{font-size:22px;font-weight:700;font-family:'DM Mono',monospace;}
+.sc-note{font-size:11px;color:var(--text-dim);margin-top:3px;}
+
+/* 長條圖（純 CSS） */
+.bars{padding:12px 16px;}
+.bar-row{display:grid;grid-template-columns:120px minmax(0,1fr) 54px;gap:10px;align-items:center;margin:5px 0;}
+.bar-label{font-size:12px;color:var(--text-mid);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.bar-track{height:14px;background:#f1f5f9;border-radius:4px;overflow:hidden;}
+.bar-fill{height:100%;border-radius:4px;}
+.bar-val{font-family:'DM Mono',monospace;font-size:11px;color:var(--text-mid);text-align:right;}
+.bar-group{margin-bottom:12px;}
+.bar-group-title{font-size:12px;font-weight:700;margin-bottom:4px;}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+
+.placeholder{padding:50px 20px;text-align:center;color:var(--text-dim);}
+.placeholder .big{font-size:30px;margin-bottom:8px;}
+.loading{text-align:center;padding:60px;color:var(--text-dim);}
+.loading-spin{font-size:32px;animation:spin 1s linear infinite;display:inline-block;margin-bottom:12px;}
+@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+.error-msg{background:var(--red-lt);color:var(--red);padding:16px;border-radius:var(--radius);margin-bottom:16px;font-size:13px;}
+.more-note{padding:10px 16px;font-size:12px;color:var(--text-dim);text-align:center;}
+
+@media (max-width: 860px){
+  .topbar{padding:0 14px;}
+  .topbar-logo{font-size:13px;}
+  .topbar-right{display:none;}
+  .content{padding:14px 12px;}
+  .grid3{grid-template-columns:1fr;}
+  .col{border-right:none;border-bottom:1px solid var(--border);}
+  .col:last-child{border-bottom:none;}
+  .col.is-empty{display:none;}
+  .stat-grid,.two-col{grid-template-columns:1fr;}
+  .bar-row{grid-template-columns:90px minmax(0,1fr) 46px;}
+  .q-right{margin-left:0;}
+  .q-input{min-width:0;flex:1;}
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-logo">
+    <div class="icon">🔀</div>
+    AI 程式作業，通路對照
+    <div class="topbar-nav">
+      <a href="dashboard.html">即時監控</a>
+      <a href="analysis.html">交叉分析</a>
+      <a href="compare.html" class="active">通路對照</a>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <span><span class="live-dot"></span>momo · PChome · Yahoo</span>
+    <span id="lastUpdate">載入中...</span>
+  </div>
+</div>
+
+<div class="content">
+  <div id="errorMsg" class="error-msg" style="display:none"></div>
+
+  <div class="main-tabs">
+    <button class="main-tab active" data-tab="alert">🔔 撞品提醒<span class="cnt" id="cntAlert"></span></button>
+    <button class="main-tab" data-tab="search">🔍 商品查詢</button>
+    <button class="main-tab" data-tab="mix">📊 選品結構</button>
+  </div>
+
+  <!-- 期間（商品查詢、選品結構共用） -->
+  <div class="query-bar" id="rangeBar" style="display:none">
+    <span class="q-label">期間</span>
+    <input type="date" class="q-date" id="dFrom">
+    <span class="q-sep">～</span>
+    <input type="date" class="q-date" id="dTo">
+    <button class="quick-btn" data-range="today">今天</button>
+    <button class="quick-btn active" data-range="7">近7天</button>
+    <button class="quick-btn" data-range="30">近30天</button>
+    <button class="quick-btn" data-range="month">本月</button>
+    <div class="q-right"><button class="reload-btn" onclick="reloadAll()">↻ 重新載入</button></div>
+  </div>
+
+  <div id="loadingArea" class="loading"><div class="loading-spin">⏳</div><div>讀取三平台資料中...</div></div>
+
+  <!-- ① 撞品提醒 -->
+  <div id="tab-alert" class="tab-panel" style="display:none">
+    <div class="query-bar">
+      <div class="day-nav">
+        <button class="day-btn" id="dayPrev" title="前一天">‹</button>
+        <span class="day-label" id="dayLabel">—</span>
+        <button class="day-btn" id="dayNext" title="後一天">›</button>
+      </div>
+      <span class="sum-chip lvl-red" id="sumRed">🔴 0 組</span>
+      <span class="sum-chip lvl-yel" id="sumYel">🟡 0 組</span>
+      <label class="chk"><input type="checkbox" id="onlyRed">只看同品項</label>
+      <div class="q-right"><button class="reload-btn" onclick="reloadAll()">↻ 重新載入</button></div>
+    </div>
+    <div id="alertNote"></div>
+    <div id="alertBody"></div>
+  </div>
+
+  <!-- ② 商品查詢 -->
+  <div id="tab-search" class="tab-panel" style="display:none">
+    <div class="query-bar">
+      <span class="q-label">品牌</span>
+      <input class="q-input" id="fBrand" list="brandList" placeholder="全部品牌（可打字搜尋）" style="min-width:180px">
+      <datalist id="brandList"></datalist>
+      <span class="q-label">關鍵字</span>
+      <input class="q-input" id="fKw" placeholder="例如：理膚寶水 B5（空白＝同時包含）">
+      <select class="q-select" id="fCat"><option value="">全部大類</option></select>
+    </div>
+    <div class="query-bar">
+      <span class="q-label">平台</span>
+      <label class="chk"><input type="checkbox" class="fPf" value="momo" checked>momo</label>
+      <label class="chk"><input type="checkbox" class="fPf" value="pchome" checked>PChome</label>
+      <label class="chk"><input type="checkbox" class="fPf" value="yahoo" checked>Yahoo</label>
+      <label class="chk"><input type="checkbox" id="fCross">只看跨平台品牌</label>
+      <div class="q-right"><button class="quick-btn" onclick="clearSearch()">清除條件</button></div>
+    </div>
+    <div id="searchBody"></div>
+  </div>
+
+  <!-- ③ 選品結構 -->
+  <div id="tab-mix" class="tab-panel" style="display:none">
+    <div id="mixBody"></div>
+  </div>
+</div>
+
+<script>
+// ── 設定 ──
+const GITHUB_USER = 'jerrycp-lab';
+const GITHUB_REPO = 'momo-sales-monitor';
+const RAW = `https://raw.githubusercontent.com/${GITHUB_USER}/${GITHUB_REPO}/main/compare/data/`;
+// 在自己電腦上預覽時讀本機檔案
+const DATA_BASE = (location.protocol === 'file:' || /^(localhost|127\.)/.test(location.hostname)) ? 'compare/data/' : RAW;
+
+const PLATFORMS = ['momo', 'pchome', 'yahoo'];
+const PF_NAME = { momo: 'momo', pchome: 'PChome', yahoo: 'Yahoo' };
+const PF_COLOR = { momo: 'var(--momo)', pchome: 'var(--pchome)', yahoo: 'var(--yahoo)' };
+const UNCAT = '未分類';
+const RENDER_LIMIT = 400;
+
+// 價格帶與交叉分析頁相同
+const PRICE_BANDS = [
+  {label:'<500',        min:0,     max:499},
+  {label:'500–1,500',   min:500,   max:1499},
+  {label:'1,500–5,000', min:1500,  max:4999},
+  {label:'5,000–15,000',min:5000,  max:14999},
+  {label:'15,000+',     min:15000, max:Infinity},
+];
+const DISC_BANDS = [
+  {label:'3折以下', min:0,  max:30},
+  {label:'3–5折',   min:31, max:50},
+  {label:'5–7折',   min:51, max:70},
+  {label:'7折以上', min:71, max:99},
+];
+const CAT_COLORS = ['#2563eb','#ea580c','#16a34a','#0d9488','#06b6d4','#db2777','#ca8a04','#dc2626','#7c3aed','#84cc16','#c026d3','#78716c','#cbd5e1'];
+
+let manifest = null;
+const monthCache = {};       // '2026-11' -> {products:[], matches:[]}
+let unknownBrands = [];
+let curTab = 'alert';
+let alertDay = '';
+let availDays = [];          // 有資料的日期（撞品提醒前後切換用）
+
+// ── 小工具 ──
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2, '0');
+const fmtSlash = d => `${d.getFullYear()}/${pad(d.getMonth()+1)}/${pad(d.getDate())}`;
+const toDash = s => (s || '').replace(/\//g, '-');
+const toSlash = s => (s || '').replace(/-/g, '/');
+const num = v => { const n = parseFloat(String(v).replace(/,/g, '')); return isNaN(n) ? null : n; };
+const money = v => { const n = num(v); return n == null ? '—' : '$' + Math.round(n).toLocaleString(); };
+const todaySlash = () => fmtSlash(new Date());
+const wk = s => '日一二三四五六'[new Date(toDash(s) + 'T00:00:00').getDay()];
+
+function parseCSV(text) {
+  text = text.replace(/^\uFEFF/, '');
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i+1] === '"') { cur += '"'; i++; } else q = false; }
+      else cur += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { row.push(cur); cur = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i+1] === '\n') i++;
+      row.push(cur); cur = ''; if (row.length > 1 || row[0] !== '') rows.push(row); row = [];
+    } else cur += c;
+  }
+  if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+  const head = rows.shift() || [];
+  return rows.map(r => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ''])));
+}
+
+// 名稱裡的規格／數量標亮：100ml、x2、60包、3入組…
+const SPEC_RX = /(\d+(?:\.\d+)?\s*(?:ml|ML|mL|g|G|kg|KG|公斤|公升|L|入組|入|包|抽|盒|罐|瓶|片|粒|顆|箱|組|件|袋|串|支|錠|條|吋|cm|CM|mm|GB|TB|mAh)|[xX×＊*]\s*\d+(?:\s*(?:入|包|盒|罐|瓶|箱|組|件|袋|串))?)/g;
+function hl(name) {
+  return esc(name).replace(SPEC_RX, m => `<mark class="spec">${m}</mark>`);
+}
+function pfTag(p) { return `<span class="pf pf-${p}">${PF_NAME[p] || p}</span>`; }
+function slotTags(s) { return (s || '').split('/').filter(Boolean).map(x => `<span class="slot-tag">${x}</span>`).join(' '); }
+// 折數 100（＝沒打折）不顯示
+function discTag(r) { const d = num(r.discount_pct); return d && d < 100 ? `<span class="disc-badge">${d}折</span>` : ''; }
+
+// ── 載入 ──
+window.addEventListener('load', init);
+
+async function init() {
+  bindUI();
+  await reloadAll();
+}
+
+async function reloadAll() {
+  $('loadingArea').style.display = 'block';
+  document.querySelectorAll('.tab-panel').forEach(p => p.style.display = 'none');
+  $('rangeBar').style.display = 'none';
+  $('errorMsg').style.display = 'none';
+  Object.keys(monthCache).forEach(k => delete monthCache[k]);
+  try {
+    const res = await fetch(DATA_BASE + 'manifest.json?t=' + Date.now());
+    if (!res.ok) throw new Error('無法讀取資料目錄（' + res.status + '）');
+    manifest = await res.json();
+    $('lastUpdate').textContent = '更新：' + manifest.generated;
+
+    const minD = toDash(manifest.min_date), maxD = toDash(manifest.max_date > todaySlash() ? manifest.max_date : todaySlash());
+    [$('dFrom'), $('dTo')].forEach(el => { el.min = minD; el.max = maxD; });
+    $('fCat').innerHTML = '<option value="">全部大類</option>' +
+      manifest.categories.concat([UNCAT]).map(c => `<option>${esc(c)}</option>`).join('');
+
+    // 撞品提醒：預設今天（今天還沒資料就用最近一天）
+    await loadMonths(manifest.months);
+    availDays = [...new Set(allProducts().map(r => r.date))].sort();
+    const today = todaySlash();
+    alertDay = availDays.includes(today) ? today : (availDays.filter(d => d <= today).pop() || availDays[0] || today);
+
+    fetch(DATA_BASE + 'unknown_brands.csv?t=' + Date.now())
+      .then(r => r.ok ? r.text() : '').then(t => { unknownBrands = t ? parseCSV(t) : []; if (curTab === 'mix') renderMix(); })
+      .catch(() => {});
+
+    if (!$('dFrom').value) setQuick('7');
+    $('loadingArea').style.display = 'none';
+    showTab(curTab);
+  } catch (e) {
+    $('loadingArea').style.display = 'none';
+    $('errorMsg').style.display = 'block';
+    $('errorMsg').textContent = '⚠️ ' + e.message + '　（資料可能還在第一次產生中，請稍後按「重新載入」）';
+  }
+}
+
+async function loadMonths(months) {
+  await Promise.all(months.filter(m => !monthCache[m]).map(async m => {
+    const [p, mt] = await Promise.all([
+      fetch(DATA_BASE + `products_${m}.csv?t=` + Date.now()).then(r => r.ok ? r.text() : ''),
+      fetch(DATA_BASE + `matches_${m}.csv?t=` + Date.now()).then(r => r.ok ? r.text() : ''),
+    ]);
+    monthCache[m] = { products: p ? parseCSV(p) : [], matches: mt ? parseCSV(mt) : [] };
+  }));
+}
+const allProducts = () => Object.values(monthCache).flatMap(x => x.products);
+const allMatches = () => Object.values(monthCache).flatMap(x => x.matches);
+
+function rangeRows() {
+  const f = toSlash($('dFrom').value), t = toSlash($('dTo').value);
+  return allProducts().filter(r => (!f || r.date >= f) && (!t || r.date <= t));
+}
+
+// ── 介面綁定 ──
+function bindUI() {
+  document.querySelectorAll('.main-tab').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+  document.querySelectorAll('[data-range]').forEach(b => b.onclick = () => { setQuick(b.dataset.range); refresh(); });
+  [$('dFrom'), $('dTo')].forEach(el => el.onchange = () => {
+    document.querySelectorAll('[data-range]').forEach(b => b.classList.remove('active')); refresh();
+  });
+  $('dayPrev').onclick = () => moveDay(-1);
+  $('dayNext').onclick = () => moveDay(1);
+  $('onlyRed').onchange = renderAlert;
+  let t;
+  ['fBrand', 'fKw'].forEach(id => $(id).oninput = () => { clearTimeout(t); t = setTimeout(renderSearch, 250); });
+  $('fCat').onchange = renderSearch;
+  $('fCross').onchange = renderSearch;
+  document.querySelectorAll('.fPf').forEach(el => el.onchange = renderSearch);
+}
+
+function setQuick(kind) {
+  const now = new Date();
+  let from = new Date(now), to = new Date(now);
+  if (kind === '7') from.setDate(now.getDate() - 6);
+  else if (kind === '30') from.setDate(now.getDate() - 29);
+  else if (kind === 'month') from = new Date(now.getFullYear(), now.getMonth(), 1);
+  const min = manifest ? manifest.min_date : '';
+  let f = fmtSlash(from); if (min && f < min) f = min;
+  $('dFrom').value = toDash(f);
+  $('dTo').value = toDash(fmtSlash(to));
+  document.querySelectorAll('[data-range]').forEach(b => b.classList.toggle('active', b.dataset.range === kind));
+}
+
+async function refresh() {
+  // 期間跨到尚未載入的月份時補載
+  const need = manifest.months.filter(m => {
+    const k = m.replace('-', '/');
+    return k >= $('dFrom').value.slice(0, 7).replace('-', '/') && k <= $('dTo').value.slice(0, 7).replace('-', '/');
+  });
+  await loadMonths(need);
+  if (curTab === 'search') renderSearch();
+  if (curTab === 'mix') renderMix();
+}
+
+function showTab(tab) {
+  curTab = tab;
+  document.querySelectorAll('.main-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('.tab-panel').forEach(p => p.style.display = p.id === 'tab-' + tab ? 'block' : 'none');
+  $('rangeBar').style.display = tab === 'alert' ? 'none' : 'flex';
+  if (tab === 'alert') renderAlert();
+  if (tab === 'search') renderSearch();
+  if (tab === 'mix') renderMix();
+}
+
+// ══════════ ① 撞品提醒 ══════════
+function moveDay(step) {
+  const i = availDays.indexOf(alertDay);
+  const j = i < 0 ? availDays.length - 1 : i + step;
+  if (j >= 0 && j < availDays.length) { alertDay = availDays[j]; renderAlert(); }
+}
+
+function renderAlert() {
+  const i = availDays.indexOf(alertDay);
+  $('dayPrev').disabled = i <= 0;
+  $('dayNext').disabled = i < 0 || i >= availDays.length - 1;
+  $('dayLabel').textContent = alertDay ? `${alertDay.slice(5)}（${wk(alertDay)}）` : '—';
+
+  const rows = allMatches().filter(m => m.date === alertDay);
+  const groups = new Map();
+  rows.forEach(m => {
+    const k = m.level + '|' + m.brand + '|' + m.match_key;
+    if (!groups.has(k)) groups.set(k, { level: m.level, brand: m.brand, key: m.match_key, items: [] });
+    groups.get(k).items.push(m);
+  });
+  const red = [...groups.values()].filter(g => g.level === '同品項');
+  // 同品牌：同一品牌的剩餘商品合併成一組
+  const yelMap = new Map();
+  [...groups.values()].filter(g => g.level === '同品牌').forEach(g => {
+    if (!yelMap.has(g.brand)) yelMap.set(g.brand, { level: g.level, brand: g.brand, key: '', items: [] });
+    yelMap.get(g.brand).items.push(...g.items);
+  });
+  const yel = [...yelMap.values()];
+
+  $('sumRed').textContent = `🔴 同品項 ${red.length} 組`;
+  $('sumYel').textContent = `🟡 同品牌 ${yel.length} 組`;
+  $('cntAlert').textContent = red.length || '';
+
+  const notes = [];
+  if (alertDay === todaySlash()) notes.push('今天的 momo 商品要等各檔次結束、算完銷量後才會寫入，白天看時 momo 欄可能較少。');
+  $('alertNote').innerHTML = notes.map(n => `<div class="note-bar">ℹ️ ${n}</div>`).join('');
+
+  if (!red.length && !yel.length) {
+    $('alertBody').innerHTML = `<div class="card"><div class="placeholder"><div class="big">🙌</div>這一天沒有跨平台的同品牌商品</div></div>`;
+    return;
+  }
+  let html = red.map(groupCard).join('');
+  if (!$('onlyRed').checked && yel.length) {
+    html += `<div class="card"><div class="card-header"><div class="card-title"><span class="lvl lvl-yel">🟡 同品牌、不同品項</span></div>
+      <span class="card-note">品牌同一天在多個通路做活動，品項不同不比價</span></div>
+      ${yel.map(yelBlock).join('')}</div>`;
+  }
+  $('alertBody').innerHTML = html;
+}
+
+function groupCard(g) {
+  const [kind, val] = g.key.split(':');
+  const cats = [...new Set(g.items.map(r => r.category).filter(Boolean))];
+  // 只有「同型號」才標最低價；不同組合直接比總價會誤導
+  let lowest = null;
+  if (kind === '型號') {
+    const ps = g.items.map(r => num(r.price_sale)).filter(v => v != null);
+    if (ps.length > 1) lowest = Math.min(...ps);
+  }
+  const cols = PLATFORMS.map(p => {
+    const its = g.items.filter(r => r.platform === p);
+    const body = its.length ? its.map(r => itemBlock(r, lowest)).join('') : '<div class="col-empty">—</div>';
+    return `<div class="col${its.length ? '' : ' is-empty'}"><div class="col-head" style="color:${PF_COLOR[p]}">${pfTag(p)}<span class="card-note">${its.length ? its.length + ' 件' : ''}</span></div>${body}</div>`;
+  }).join('');
+  return `<div class="card">
+    <div class="card-header">
+      <div class="card-title"><span class="lvl lvl-red">🔴 同品項</span>
+        <span class="brand-link" onclick="gotoBrand('${esc(g.brand).replace(/'/g, "\\'")}')">${esc(g.brand)}</span>
+        <span class="key-tag">${kind === '型號' ? '型號 ' : ''}${esc(val || '')}</span>
+        ${cats.map(c => `<span class="cat-tag">${esc(c)}</span>`).join('')}
+      </div>
+      <span class="card-note">${kind === '型號' ? '同型號，可直接比價' : '黃底為規格／數量，留意各通路組合差異'}</span>
+    </div>
+    <div class="grid3">${cols}</div></div>`;
+}
+
+function itemBlock(r, lowest) {
+  const p = num(r.price_sale);
+  const isLow = lowest != null && p === lowest;
+  return `<div class="item">
+    <div class="item-name"><a class="plink" href="${esc(r.url)}" target="_blank" rel="noopener">${hl(r.name)}</a></div>
+    <div class="item-meta"><span class="price">${money(r.price_sale)}</span>${isLow ? '<span class="lowest">最低</span>' : ''}
+      ${r.price_origin ? `<span class="price-o">${money(r.price_origin)}</span>` : ''} ${discTag(r)} ${slotTags(r.slot)}</div></div>`;
+}
+
+function yelBlock(g) {
+  const pfs = PLATFORMS.filter(p => g.items.some(r => r.platform === p));
+  return `<div style="border-top:1px solid var(--border)">
+    <div style="padding:8px 16px 2px;display:flex;align-items:center;gap:8px">
+      <span class="brand-link" onclick="gotoBrand('${esc(g.brand).replace(/'/g, "\\'")}')">${esc(g.brand)}</span>
+      ${pfs.map(pfTag).join('')}</div>
+    ${g.items.sort((a, b) => PLATFORMS.indexOf(a.platform) - PLATFORMS.indexOf(b.platform)).map(r => `
+      <div class="mini-row" style="border-top:none">
+        <span>${pfTag(r.platform)}</span>
+        <a class="plink" href="${esc(r.url)}" target="_blank" rel="noopener" style="min-width:0;word-break:break-word">${hl(r.name)}</a>
+        <span class="price">${money(r.price_sale)}</span>
+      </div>`).join('')}</div>`;
+}
+
+// ══════════ ② 商品查詢 ══════════
+function gotoBrand(b) {
+  $('fBrand').value = b; $('fKw').value = ''; $('fCat').value = '';
+  showTab('search');
+}
+function clearSearch() {
+  $('fBrand').value = ''; $('fKw').value = ''; $('fCat').value = ''; $('fCross').checked = false;
+  document.querySelectorAll('.fPf').forEach(el => el.checked = true);
+  renderSearch();
+}
+
+function renderSearch() {
+  const base = rangeRows();
+  // 品牌選單：只列期間內出現過的品牌，附商品數
+  const bc = {};
+  base.forEach(r => { if (r.brand) bc[r.brand] = (bc[r.brand] || 0) + 1; });
+  $('brandList').innerHTML = Object.entries(bc).sort((a, b) => b[1] - a[1])
+    .map(([b, n]) => `<option value="${esc(b)}">${n} 筆</option>`).join('');
+
+  const brand = $('fBrand').value.trim();
+  const kws = $('fKw').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const cat = $('fCat').value;
+  const pfs = [...document.querySelectorAll('.fPf:checked')].map(el => el.value);
+  const crossOnly = $('fCross').checked;
+
+  let crossSet = null;
+  if (crossOnly) {
+    const m = {};
+    base.forEach(r => { if (r.brand) (m[r.brand] = m[r.brand] || new Set()).add(r.platform); });
+    crossSet = new Set(Object.keys(m).filter(b => m[b].size >= 2));
+  }
+  const bl = brand.toLowerCase();
+  const rows = base.filter(r =>
+    pfs.includes(r.platform) &&
+    (!brand || (r.brand || '').toLowerCase() === bl || (!bc[brand] && (r.brand || '').toLowerCase().includes(bl))) &&
+    (!cat || (cat === UNCAT ? !r.category : r.category === cat)) &&
+    (!crossSet || crossSet.has(r.brand)) &&
+    kws.every(k => (r.name + ' ' + r.brand).toLowerCase().includes(k))
+  ).sort((a, b) => b.date.localeCompare(a.date) || PLATFORMS.indexOf(a.platform) - PLATFORMS.indexOf(b.platform) || (a.brand || '').localeCompare(b.brand || ''));
+
+  const cnt = PLATFORMS.map(p => `${pfTag(p)} <b class="price">${rows.filter(r => r.platform === p).length}</b>`).join('　');
+  if (!rows.length) {
+    $('searchBody').innerHTML = `<div class="card"><div class="placeholder"><div class="big">🔍</div>沒有符合條件的商品，試試放寬期間或關鍵字</div></div>`;
+    return;
+  }
+  let lastDate = '', body = '';
+  rows.slice(0, RENDER_LIMIT).forEach(r => {
+    if (r.date !== lastDate) {
+      lastDate = r.date;
+      body += `<tr class="date-row"><td colspan="7">${r.date}（${wk(r.date)}）</td></tr>`;
+    }
+    body += `<tr>
+      <td>${pfTag(r.platform)}</td>
+      <td>${slotTags(r.slot)}</td>
+      <td>${r.brand ? `<span class="brand-link" onclick="gotoBrand('${esc(r.brand).replace(/'/g, "\\'")}')">${esc(r.brand)}</span>` : '<span class="card-note">—</span>'}</td>
+      <td style="min-width:260px"><a class="plink" href="${esc(r.url)}" target="_blank" rel="noopener">${hl(r.name)}</a>
+        ${r.category ? ` <span class="cat-tag">${esc(r.category)}</span>` : ''}</td>
+      <td class="num"><span class="price">${money(r.price_sale)}</span></td>
+      <td class="num"><span class="price-o">${r.price_origin ? money(r.price_origin) : ''}</span></td>
+      <td>${discTag(r)}</td></tr>`;
+  });
+  $('searchBody').innerHTML = `<div class="card">
+    <div class="card-header"><div class="card-title">查詢結果 ${rows.length.toLocaleString()} 筆</div><div class="card-note">${cnt}</div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>平台</th><th>檔次</th><th>品牌</th><th>商品（黃底為規格）</th><th class="num">特價</th><th class="num">原價</th><th>折數</th></tr></thead>
+    <tbody>${body}</tbody></table></div>
+    ${rows.length > RENDER_LIMIT ? `<div class="more-note">只顯示前 ${RENDER_LIMIT} 筆，請加上品牌或關鍵字縮小範圍</div>` : ''}</div>`;
+}
+
+// ══════════ ③ 選品結構 ══════════
+function renderMix() {
+  const rows = rangeRows();
+  if (!rows.length) {
+    $('mixBody').innerHTML = `<div class="card"><div class="placeholder"><div class="big">📭</div>這段期間沒有資料</div></div>`;
+    return;
+  }
+  const by = Object.fromEntries(PLATFORMS.map(p => [p, rows.filter(r => r.platform === p)]));
+  const cats = manifest.categories.concat([UNCAT]);
+  const colorOf = Object.fromEntries(cats.map((c, i) => [c, CAT_COLORS[i % CAT_COLORS.length]]));
+
+  // 統計卡
+  const stat = PLATFORMS.map(p => {
+    const ds = by[p].map(r => num(r.discount_pct)).filter(v => v != null);
+    const ps = by[p].map(r => num(r.price_sale)).filter(v => v != null).sort((a, b) => a - b);
+    const avgD = ds.length ? Math.round(ds.reduce((a, b) => a + b, 0) / ds.length) : null;
+    const med = ps.length ? ps[Math.floor(ps.length / 2)] : null;
+    return `<div class="stat-card" style="border-top-color:${PF_COLOR[p]}">
+      <div class="sc-label">${pfTag(p)}　商品次</div>
+      <div class="sc-val">${by[p].length.toLocaleString()}</div>
+      <div class="sc-note">平均 ${avgD != null ? avgD + '折' : '—'}・價格中位數 ${med != null ? money(med) : '—'}</div></div>`;
+  }).join('');
+
+  // 1. 品類佔比
+  const catBlock = PLATFORMS.map(p => {
+    const n = by[p].length || 1;
+    const c = {}; by[p].forEach(r => { const k = r.category || UNCAT; c[k] = (c[k] || 0) + 1; });
+    const segs = cats.filter(k => c[k]).map(k =>
+      `<div title="${esc(k)} ${(c[k] / n * 100).toFixed(1)}%（${c[k]}）" style="width:${c[k] / n * 100}%;background:${colorOf[k]};height:100%"></div>`).join('');
+    return `<div class="bar-row"><div class="bar-label">${pfTag(p)}</div>
+      <div class="bar-track" style="display:flex;height:18px">${segs}</div><div class="bar-val">${by[p].length}</div></div>`;
+  }).join('');
+  const legend = cats.map(k => `<span style="display:inline-flex;align-items:center;gap:4px;margin:0 10px 4px 0;font-size:11px;color:var(--text-mid)">
+    <span style="width:10px;height:10px;border-radius:2px;background:${colorOf[k]}"></span>${esc(k)}</span>`).join('');
+  const catTable = `<div class="tbl-wrap"><table><thead><tr><th>大類</th>${PLATFORMS.map(p => `<th class="num">${PF_NAME[p]}</th>`).join('')}</tr></thead><tbody>
+    ${cats.map(k => {
+      const cells = PLATFORMS.map(p => {
+        const n = by[p].length, v = by[p].filter(r => (r.category || UNCAT) === k).length;
+        return `<td class="num">${n ? (v / n * 100).toFixed(1) + '%' : '—'}</td>`;
+      });
+      return `<tr><td><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${colorOf[k]};margin-right:6px"></span>${esc(k)}</td>${cells.join('')}</tr>`;
+    }).join('')}</tbody></table></div>`;
+
+  // 2. 折扣深度、3. 價格帶
+  const bandBlock = (bands, getter) => PLATFORMS.map(p => {
+    const vals = by[p].map(getter).filter(v => v != null);
+    const n = vals.length || 1;
+    return `<div class="bar-group"><div class="bar-group-title">${pfTag(p)} <span class="card-note">${vals.length} 筆</span></div>
+      ${bands.map(b => { const c = vals.filter(v => v >= b.min && v <= b.max).length;
+        return `<div class="bar-row"><div class="bar-label">${b.label}</div>
+          <div class="bar-track"><div class="bar-fill" style="width:${c / n * 100}%;background:${PF_COLOR[p]}"></div></div>
+          <div class="bar-val">${(c / n * 100).toFixed(0)}%</div></div>`; }).join('')}</div>`;
+  }).join('');
+
+  // 4. 跨通路品牌排行
+  const bm = {};
+  rows.forEach(r => { if (!r.brand) return; (bm[r.brand] = bm[r.brand] || { momo: 0, pchome: 0, yahoo: 0 })[r.platform]++; });
+  const cross = Object.entries(bm).map(([b, c]) => ({ b, c, n: PLATFORMS.filter(p => c[p]).length, t: c.momo + c.pchome + c.yahoo }))
+    .filter(x => x.n >= 2).sort((a, b) => b.n - a.n || b.t - a.t).slice(0, 30);
+  const crossTable = cross.length ? `<div class="tbl-wrap"><table><thead><tr><th>#</th><th>品牌</th>${PLATFORMS.map(p => `<th class="num">${PF_NAME[p]}</th>`).join('')}<th class="num">平台數</th></tr></thead><tbody>
+    ${cross.map((x, i) => `<tr><td class="card-note">${i + 1}</td>
+      <td><span class="brand-link" onclick="gotoBrand('${esc(x.b).replace(/'/g, "\\'")}')">${esc(x.b)}</span></td>
+      ${PLATFORMS.map(p => `<td class="num">${x.c[p] || '<span class="card-note">—</span>'}</td>`).join('')}
+      <td class="num"><b>${x.n}</b></td></tr>`).join('')}</tbody></table></div>`
+    : `<div class="placeholder">這段期間沒有跨平台品牌</div>`;
+
+  // 待補品牌
+  const unk = unknownBrands.slice(0, 40);
+  const unkBlock = unk.length ? `<div class="tbl-wrap"><table><thead><tr><th>平台</th><th>商品名稱</th><th class="num">次數</th></tr></thead><tbody>
+    ${unk.map(r => `<tr><td>${pfTag(r.platform)}</td><td>${esc(r.name)}</td><td class="num">${esc(r.count)}</td></tr>`).join('')}</tbody></table></div>`
+    : `<div class="placeholder">目前沒有待補的品牌 👍</div>`;
+
+  $('mixBody').innerHTML = `
+    <div class="stat-grid">${stat}</div>
+    <div class="card"><div class="card-header"><div class="card-title">品類佔比</div><span class="card-note">商品次＝每天每個商品算一次</span></div>
+      <div class="bars">${catBlock}<div style="margin-top:10px">${legend}</div></div>${catTable}</div>
+    <div class="two-col">
+      <div class="card"><div class="card-header"><div class="card-title">折扣深度</div><span class="card-note">特價 ÷ 原價，三家統一算法；未打折的不列入</span></div>
+        <div class="bars">${bandBlock(DISC_BANDS, r => num(r.discount_pct))}</div></div>
+      <div class="card"><div class="card-header"><div class="card-title">價格帶</div><span class="card-note">與交叉分析頁相同分界</span></div>
+        <div class="bars">${bandBlock(PRICE_BANDS, r => num(r.price_sale))}</div></div>
+    </div>
+    <div class="card"><div class="card-header"><div class="card-title">跨通路品牌排行</div><span class="card-note">期間內出現在 2 個以上平台的品牌，點品牌看商品</span></div>${crossTable}</div>
+    <div class="card"><div class="card-header"><div class="card-title">待補品牌清單</div>
+      <span class="card-note">比對不到品牌的商品，可補進 compare/brand_alias.csv</span></div>${unkBlock}</div>`;
+}
+</script>
+</body>
+</html>
