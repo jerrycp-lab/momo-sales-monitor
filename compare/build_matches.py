@@ -13,16 +13,33 @@
     unknown_brands.csv 找不到品牌的商品，可據此補充 brand_alias.csv
 """
 import csv
+import json
 import os
 import re
+from datetime import datetime, timezone, timedelta
 from collections import defaultdict, Counter
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(BASE)
 DATA = os.path.join(BASE, "data")
 MOMO_CSV = os.path.join(ROOT, "snapshots", "all_results.csv")
+MOMO_CAT_CSV = os.path.join(ROOT, "snapshots", "momo_categories.csv")
+
+# momo 官方大類 → 對照頁的 12 大類（只在商品名稱比對不到品項時，給 momo 商品當備援）
+# 「品牌旗艦」底下是品牌名，沒有品類資訊，所以不對應
+MOMO_CAT_MAP = {
+    "家電": "家電", "保健/醫療": "保健食品", "食品飲料": "食品飲料", "生鮮": "食品飲料",
+    "彩妝保養": "美妝保養", "個人清潔": "日用清潔", "日用/紙品": "日用清潔", "綠色生活": "日用清潔",
+    "女時尚": "服飾配件", "男時尚": "服飾配件", "內衣": "服飾配件", "鞋包箱": "服飾配件", "精品/飾品": "服飾配件",
+    "餐廚用品": "廚房居家", "家具收納": "寢具收納", "傢飾寢具": "寢具收納",
+    "手機/相機": "3C數位", "3C週邊": "3C數位", "電腦/組件": "3C數位",
+    "母嬰玩具": "母嬰寵物", "寵物": "母嬰寵物",
+    "運動/按摩": "運動交通", "戶外用品": "運動交通", "車": "運動交通",
+    "票券": "票券其他", "旅遊/住宿": "票券其他", "圖書影音": "票券其他", "文具樂器": "票券其他",
+}
 
 PLATFORMS = ["momo", "pchome", "yahoo"]
+CAT_OF = {}  # 品項 → 大類（main() 載入 item_keywords.csv 後填入）
 EXCLUDE = "(排除)"
 
 # 型號後面若是這些單位，代表是容量/規格不是型號
@@ -219,19 +236,23 @@ class BrandBook:
 
 # ---------------- 品項 ----------------
 def load_items(path):
+    """回傳 [(品項, 大類, [關鍵字...])]；相容舊版只有兩欄（品項, 關鍵字）的檔案"""
     items = []
     for r in read_csv(path):
-        vals = list(r.values())
-        name = (vals[0] or "").strip()
-        kws = [k.strip() for k in (vals[1] or "").split("|") if k.strip()]
+        vals = [(v or "").strip() for v in r.values()]
+        if len(vals) >= 3:
+            name, cat, kw = vals[0], vals[1], vals[2]
+        else:
+            name, cat, kw = vals[0], "", vals[1] if len(vals) > 1 else ""
+        kws = [k.strip() for k in kw.split("|") if k.strip()]
         if name and kws:
-            items.append((name, kws))
+            items.append((name, cat, kws))
     return items
 
 
 def tag_items(name, items):
     up = name.upper()
-    return [n for n, kws in items if any(k.upper() in up for k in kws)]
+    return [n for n, _, kws in items if any(k.upper() in up for k in kws)]
 
 
 # 型號：字母+數字（HY-656、M720、DLP4347C）、數字+字母（7530U），或獨立 5 位數（樂高 42206）
@@ -274,15 +295,19 @@ def load_all(book, items):
                 merged[key]["slot"] = "/".join(sorted(slots + [r["slot"]]))
             return
         name = r["name"].strip()
+        tags = tag_items(name, items)
         merged[key] = {
             "platform": platform, "date": r["date"], "slot": r["slot"],
             "product_id": pid, "brand": brand,
-            "items": "|".join(tag_items(name, items)),
+            "items": "|".join(tags),
+            "category": CAT_OF.get(tags[0], "") if tags else "",
             "models": "|".join(sorted(models(name))),
             "name": name, "price_origin": price_origin, "price_sale": price_sale,
             "discount_pct": disc, "url": url,
         }
 
+    momo_cat = {c["icode"]: MOMO_CAT_MAP.get(c.get("cat_l1", ""), "")
+                for c in read_csv(MOMO_CAT_CSV)}
     for r in read_csv(MOMO_CSV):
         if r.get("date", "") < start:
             continue
@@ -293,6 +318,11 @@ def load_all(book, items):
         for r in rows:
             put(platform, r, r["product_id"], book.detect(r["name"]),
                 r["price_origin"], r["price_sale"], r["discount_pct"], r["url"])
+
+    # momo 名稱比對不到品項時，用 momo 官方分類補大類
+    for (platform, _, pid), row in merged.items():
+        if platform == "momo" and not row["category"]:
+            row["category"] = momo_cat.get(pid, "")
 
     return sorted(merged.values(), key=lambda x: (x["date"], x["platform"], x["slot"]))
 
@@ -336,17 +366,43 @@ def find_matches(rows):
 def main():
     momo_rows = read_csv(MOMO_CSV)
     items = load_items(os.path.join(BASE, "item_keywords.csv"))
+    CAT_OF.update({n: c for n, c, _ in items})
     book = BrandBook(momo_rows, read_csv(os.path.join(BASE, "brand_alias.csv")),
-                     [k for _, kws in items for k in kws])
+                     [k for _, _, kws in items for k in kws])
 
     rows = load_all(book, items)
     matches = find_matches(rows)
 
     os.makedirs(DATA, exist_ok=True)
-    pfields = ["platform", "date", "slot", "product_id", "brand", "items", "models",
+    pfields = ["platform", "date", "slot", "product_id", "brand", "category", "items", "models",
                "name", "price_origin", "price_sale", "discount_pct", "url"]
-    write_csv(os.path.join(DATA, "products_all.csv"), pfields, rows)
-    write_csv(os.path.join(DATA, "matches.csv"), ["date", "level", "brand", "match_key"] + pfields[:1] + pfields[2:4] + pfields[5:], matches)
+    mfields = ["date", "level", "brand", "match_key", "platform", "slot", "product_id",
+               "category", "name", "price_origin", "price_sale", "discount_pct", "url"]
+
+    # 按月份切檔：products_2026-11.csv、matches_2026-11.csv
+    months = sorted({r["date"][:7].replace("/", "-") for r in rows})
+    for m in months:
+        key = m.replace("-", "/")
+        write_csv(os.path.join(DATA, f"products_{m}.csv"), pfields,
+                  [r for r in rows if r["date"].startswith(key)])
+        write_csv(os.path.join(DATA, f"matches_{m}.csv"), mfields,
+                  [r for r in matches if r["date"].startswith(key)])
+    # 舊版單一大檔已改為按月，移除避免重複
+    for old in ("products_all.csv", "matches.csv"):
+        if os.path.exists(os.path.join(DATA, old)):
+            os.remove(os.path.join(DATA, old))
+
+    # 給網頁用的目錄：有哪些月份、日期範圍、品項→大類
+    dates = sorted({r["date"] for r in rows})
+    with open(os.path.join(DATA, "manifest.json"), "w", encoding="utf-8") as f:
+        json.dump({
+            "generated": datetime.now(timezone(timedelta(hours=8))).strftime("%Y/%m/%d %H:%M"),
+            "months": months,
+            "min_date": dates[0] if dates else "",
+            "max_date": dates[-1] if dates else "",
+            "categories": list(dict.fromkeys(c for _, c, _ in items if c)),
+            "item_category": {n: c for n, c, _ in items},
+        }, f, ensure_ascii=False, indent=1)
 
     unknown = Counter()
     for r in rows:
