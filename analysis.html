@@ -135,13 +135,11 @@ tbody td{padding:9px 14px;vertical-align:middle;}
 .heat-d{font-size:10px;opacity:.85;}
 .heat-n{font-size:9px;opacity:.7;}
 .legend-chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--text-mid);cursor:pointer;padding:3px 8px;border-radius:12px;border:1px solid var(--border);user-select:none;}
-.legend-chip.off{opacity:.35;text-decoration:line-through;}
 .legend-dot{width:9px;height:9px;border-radius:50%;}
 .quad-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px;}
 .quad-box{border-radius:8px;padding:10px 12px;font-size:12px;line-height:1.7;}
 .quad-box b{display:block;margin-bottom:2px;}
 .quad-box span{cursor:pointer;text-decoration:underline dotted;}
-.chart-tip{position:absolute;pointer-events:none;background:#1e293b;color:#fff;font-size:11px;line-height:1.6;padding:7px 10px;border-radius:7px;box-shadow:0 4px 14px rgba(0,0,0,.18);z-index:20;max-width:280px;display:none;}
 @media (max-width:760px){.quad-grid{grid-template-columns:repeat(2,1fr);}}
 th[data-formula]:last-child:hover::after,th[data-formula]:nth-last-child(2):hover::after{left:auto;right:0;}
 </style>
@@ -224,9 +222,13 @@ th[data-formula]:last-child:hover::after,th[data-formula]:nth-last-child(2):hove
 
     <!-- 視覺洞察：子頁籤（2026-12-16） -->
     <div id="tabs-insight" class="sub-tabs" style="display:none">
-      <div class="sub-tab active" data-sub="heat" onclick="selectSubTab('insight','heat')">⏰ 哪個時段最好賣？</div>
+      <div class="sub-tab active" data-sub="pulse" onclick="selectSubTab('insight','pulse')">📈 升溫還是降溫？</div>
+      <div class="sub-tab" data-sub="heat" onclick="selectSubTab('insight','heat')">⏰ 哪個時段最好賣？</div>
       <div class="sub-tab" data-sub="quad" onclick="selectSubTab('insight','quad')">🎯 哪些品類值得多上？</div>
-      <div class="sub-tab" data-sub="alloc" onclick="selectSubTab('insight','alloc')">📦 組數配得剛好嗎？</div>
+      <div class="sub-tab" data-sub="pricedisc" onclick="selectSubTab('insight','pricedisc')">💲 要打幾折才會動？</div>
+      <div class="sub-tab" data-sub="rhythm" onclick="selectSubTab('insight','rhythm')">⏱️ 開賣就搶還是後段賣？</div>
+      <div class="sub-tab" data-sub="repeat" onclick="selectSubTab('insight','repeat')">🔁 回鍋幾次會疲乏？</div>
+      <div class="sub-tab" data-sub="pareto" onclick="selectSubTab('insight','pareto')">🏷️ 營收集中在少數品牌嗎？</div>
     </div>
 
     <!-- 內容區：各子頁籤對應一個 view -->
@@ -239,7 +241,11 @@ th[data-formula]:last-child:hover::after,th[data-formula]:nth-last-child(2):hove
     <div id="view-price" class="view-panel" style="display:none"></div>
     <div id="view-heat" class="view-panel" style="display:none"></div>
     <div id="view-quad" class="view-panel" style="display:none"></div>
-    <div id="view-alloc" class="view-panel" style="display:none"></div>
+    <div id="view-pricedisc" class="view-panel" style="display:none"></div>
+    <div id="view-pulse" class="view-panel" style="display:none"></div>
+    <div id="view-rhythm" class="view-panel" style="display:none"></div>
+    <div id="view-repeat" class="view-panel" style="display:none"></div>
+    <div id="view-pareto" class="view-panel" style="display:none"></div>
 
   </div>
 </div>
@@ -267,7 +273,7 @@ const PRICE_BANDS = [
 
 let allData = [];
 let curMain = 'product';
-let curSub  = { product: 'rank', dimension: 'category', insight: 'heat' };
+let curSub  = { product: 'rank', dimension: 'category', insight: 'pulse' };
 
 window.addEventListener('load', loadData);
 
@@ -1337,8 +1343,7 @@ function fmtWan(v) {
   return '$' + Math.round(v).toLocaleString('zh-TW');
 }
 
-// ── 二、時段熱力圖：檔期 × 星期 ──
-let heatMetric = 'rate';          // rate＝平均售出率；rev＝平均每檔營收
+// ── 熱力表共用（二、時段熱力圖；四、價格 × 折扣）──
 const HEAT_MIN = 10;              // 上架次數少於此數的格子淡色顯示（樣本少）
 
 function heatStats(rows) {
@@ -1354,83 +1359,103 @@ function heatStats(rows) {
   });
   return { n, rate: rn ? rs / rn : null, rev: dates.size ? rev / dates.size : null, days: dates.size, sold, so, totalRev: rev };
 }
-function heatVal(st) { return heatMetric === 'rate' ? st.rate : st.rev; }
-function heatFmt(v) { return v === null ? '-' : heatMetric === 'rate' ? v.toFixed(1) + '%' : fmtWan(v); }
-function heatDelta(v, base) {
+function mVal(st, m) { return m === 'rate' ? st.rate : st.rev; }
+function mFmt(v, m) { return (v === null || v === undefined) ? '-' : m === 'rate' ? v.toFixed(1) + '%' : fmtWan(v); }
+function mDelta(v, base, m) {
   if (v === null || base === null || !base) return '';
-  if (heatMetric === 'rate') { const d = v - base; return (d >= 0 ? '+' : '') + d.toFixed(1); }
+  if (m === 'rate') { const d = v - base; return (d >= 0 ? '+' : '') + d.toFixed(1); }
   const d = (v / base - 1) * 100; return (d >= 0 ? '+' : '') + d.toFixed(0) + '%';
 }
+// 以平均為中心：高於平均＝紫色（越深越好），低於平均＝灰藍（越深越差）
+function heatColor(v, base, lo, hi) {
+  if (v === null) return { bg: '#f8fafc', fg: 'var(--text-dim)' };
+  if (v >= base) {
+    const t = hi > base ? (v - base) / (hi - base) : 0;
+    const a = 0.12 + 0.78 * Math.min(t, 1);
+    return { bg: `rgba(124,58,237,${a.toFixed(2)})`, fg: a > 0.5 ? '#fff' : 'var(--text)' };
+  }
+  const t = base > lo ? (base - v) / (base - lo) : 0;
+  const a = 0.08 + 0.5 * Math.min(t, 1);
+  return { bg: `rgba(100,116,139,${a.toFixed(2)})`, fg: a > 0.45 ? '#fff' : 'var(--text)' };
+}
+
+// cellOf(r) 回傳 [列key, 欄key]（字串）或 null
+function buildMatrix(data, cellOf, metric) {
+  const cells = {}, byRow = {}, byCol = {}, used = [];
+  data.forEach(r => {
+    const rc = cellOf(r);
+    if (!rc) return;
+    const [rk, ck] = rc;
+    used.push(r);
+    (cells[rk + '@' + ck] = cells[rk + '@' + ck] || []).push(r);
+    (byRow[rk] = byRow[rk] || []).push(r);
+    (byCol[ck] = byCol[ck] || []).push(r);
+  });
+  const stats = {};
+  Object.keys(cells).forEach(k => stats[k] = heatStats(cells[k]));
+  const overall = heatStats(used);
+  const base = mVal(overall, metric);
+  const ok = Object.entries(stats).filter(([, s]) => s.n >= HEAT_MIN && mVal(s, metric) !== null);
+  const vals = ok.map(([, s]) => mVal(s, metric));
+  return {
+    cells, byRow, byCol, stats, overall, base, ok,
+    lo: vals.length ? Math.min(...vals) : 0, hi: vals.length ? Math.max(...vals) : 1,
+    best: ok.slice().sort((a, b) => mVal(b[1], metric) - mVal(a[1], metric))[0],
+    worst: ok.slice().sort((a, b) => mVal(a[1], metric) - mVal(b[1], metric))[0],
+  };
+}
+
+// rows／cols：[{key, html}]；extraCol(rk) 可在最右邊多加一欄
+function matrixTable(view, M, rows, cols, metric, rowAvgLabel, colAvgLabel, cellTip, extraCol) {
+  const openKey = insightOpenKey(view);
+  const cellTd = (rk, ck) => {
+    const k = rk + '@' + ck, s = M.stats[k];
+    if (!s) return `<td class="margin" style="cursor:default"><span class="heat-n">無資料</span></td>`;
+    const v = mVal(s, metric), c = heatColor(v, M.base, M.lo, M.hi), few = s.n < HEAT_MIN;
+    const cls = [k === openKey ? 'sel' : '', M.best && k === M.best[0] ? 'best' : ''].join(' ');
+    return `<td class="${cls}" style="background:${c.bg};color:${c.fg};${few ? 'opacity:.45' : ''}" title="${escHtml(cellTip(rk, ck, s))}\n點一下看商品" onclick="selectInsight('${view}','${k}')">
+      <div class="heat-v">${mFmt(v, metric)}</div><div class="heat-d">${few ? '樣本少' : mDelta(v, M.base, metric)}</div><div class="heat-n">${s.n} 次</div></td>`;
+  };
+  const marginTd = list => {
+    if (!list || !list.length) return '<td class="margin">-</td>';
+    const v = mVal(heatStats(list), metric);
+    return `<td class="margin"><div class="heat-v" style="font-size:12px">${mFmt(v, metric)}</div><div class="heat-d">${mDelta(v, M.base, metric)}</div></td>`;
+  };
+  const body = rows.map(r => `<tr><th>${r.html}</th>${cols.map(c => cellTd(r.key, c.key)).join('')}${marginTd(M.byRow[r.key])}${extraCol ? extraCol(r.key) : ''}</tr>`).join('');
+  const foot = `<tr><th style="color:var(--text-dim)">${colAvgLabel}</th>${cols.map(c => marginTd(M.byCol[c.key])).join('')}
+    <td class="margin" style="border-color:var(--border2)"><div class="heat-v" style="font-size:12px">${mFmt(M.base, metric)}</div><div class="heat-d">全體</div></td>${extraCol ? '<td class="margin"></td>' : ''}</tr>`;
+  return `<table class="heat-table">
+    <thead><tr><th></th>${cols.map(c => `<th>${c.html}</th>`).join('')}<th>${rowAvgLabel}</th>${extraCol ? '<th>甜蜜點</th>' : ''}</tr></thead>
+    <tbody>${body}${foot}</tbody></table>`;
+}
+
+// ── 二、時段熱力圖：檔期 × 星期 ──
+let heatMetric = 'rate';          // rate＝平均售出率；rev＝平均每檔營收
 function selectHeatMetric(m) { heatMetric = m; renderHeat(getFilteredData()); }
 
 function renderHeat(data) {
-  const cells = {}, bySlot = {}, byWd = {};
-  data.forEach(r => {
-    const wd = weekdayKey(r.date);
-    if (wd === null || !SLOT_ORDER.includes(r.slot)) return;
-    (cells[r.slot + '@' + wd] = cells[r.slot + '@' + wd] || []).push(r);
-    (bySlot[r.slot] = bySlot[r.slot] || []).push(r);
-    (byWd[wd] = byWd[wd] || []).push(r);
-  });
-  const overall = heatStats(data);
-  const base = heatVal(overall);
-  const stats = {};
-  Object.keys(cells).forEach(k => stats[k] = heatStats(cells[k]));
-  const ok = Object.entries(stats).filter(([, s]) => s.n >= HEAT_MIN && heatVal(s) !== null);
-  const vals = ok.map(([, s]) => heatVal(s));
-  const lo = vals.length ? Math.min(...vals) : 0, hi = vals.length ? Math.max(...vals) : 1;
-  const best = ok.slice().sort((a, b) => heatVal(b[1]) - heatVal(a[1]))[0];
-  const worst = ok.slice().sort((a, b) => heatVal(a[1]) - heatVal(b[1]))[0];
-  const openKey = insightOpenKey('heat');
-
-  // 顏色：以平均為中心，高於平均＝紫色（越深越好），低於平均＝灰藍（越深越差）
-  const color = v => {
-    if (v === null) return { bg: '#f8fafc', fg: 'var(--text-dim)' };
-    if (v >= base) {
-      const t = hi > base ? (v - base) / (hi - base) : 0;
-      const a = 0.12 + 0.78 * Math.min(t, 1);
-      return { bg: `rgba(124,58,237,${a.toFixed(2)})`, fg: a > 0.5 ? '#fff' : 'var(--text)' };
-    }
-    const t = base > lo ? (base - v) / (base - lo) : 0;
-    const a = 0.08 + 0.5 * Math.min(t, 1);
-    return { bg: `rgba(100,116,139,${a.toFixed(2)})`, fg: a > 0.45 ? '#fff' : 'var(--text)' };
-  };
-  const wdName = k => WEEKDAY_LABELS[k];
-  const cellTd = (slot, wd) => {
-    const k = slot + '@' + wd, s = stats[k];
-    if (!s) return `<td class="margin" style="cursor:default"><span class="heat-n">無資料</span></td>`;
-    const v = heatVal(s), c = color(v), few = s.n < HEAT_MIN;
-    const cls = [k === openKey ? 'sel' : '', best && k === best[0] ? 'best' : ''].join(' ');
-    const tip = `${wdName(wd)} ${slot}\n上架 ${s.n} 次（${s.days} 天）\n平均售出率 ${s.rate === null ? '-' : s.rate.toFixed(1) + '%'}\n平均每檔營收 ${fmtWan(s.rev)}\n售完 ${s.so} 次\n點一下看商品`;
-    return `<td class="${cls}" style="background:${c.bg};color:${c.fg};${few ? 'opacity:.45' : ''}" title="${tip}" onclick="selectInsight('heat','${k}')">
-      <div class="heat-v">${heatFmt(v)}</div><div class="heat-d">${few ? '樣本少' : heatDelta(v, base)}</div><div class="heat-n">${s.n} 次</div></td>`;
-  };
-  const marginTd = rows => {
-    if (!rows || !rows.length) return '<td class="margin">-</td>';
-    const s = heatStats(rows), v = heatVal(s);
-    return `<td class="margin"><div class="heat-v" style="font-size:12px">${heatFmt(v)}</div><div class="heat-d">${heatDelta(v, base)}</div></td>`;
-  };
-
-  const body = SLOT_ORDER.map(slot => `<tr><th><span class="slot-tag ${slotTagClass(slot)}">${slot}</span></th>
-    ${WEEKDAY_ORDER.map(wd => cellTd(slot, wd)).join('')}${marginTd(bySlot[slot])}</tr>`).join('');
-  const foot = `<tr><th style="color:var(--text-dim)">星期平均</th>${WEEKDAY_ORDER.map(wd => marginTd(byWd[wd])).join('')}
-    <td class="margin" style="border-color:var(--border2)"><div class="heat-v" style="font-size:12px">${heatFmt(base)}</div><div class="heat-d">全體</div></td></tr>`;
-
+  const cellOf = r => { const wd = weekdayKey(r.date); return (wd === null || !SLOT_ORDER.includes(r.slot)) ? null : [r.slot, String(wd)]; };
+  const M = buildMatrix(data, cellOf, heatMetric);
+  const wdName = k => WEEKDAY_LABELS[+k];
+  const nm = k => { const [slot, wd] = k.split('@'); return `${wdName(wd)} ${slot}`; };
+  const rows = SLOT_ORDER.map(s => ({ key: s, html: `<span class="slot-tag ${slotTagClass(s)}">${s}</span>` }));
+  const cols = WEEKDAY_ORDER.map(wd => ({ key: String(wd), html: `<span style="${wd === 0 || wd === 6 ? 'color:var(--momo)' : ''}">${WEEKDAY_LABELS[wd]}</span>` }));
+  const tip = (rk, ck, s) => `${wdName(ck)} ${rk}\n上架 ${s.n} 次（${s.days} 天）\n平均售出率 ${s.rate === null ? '-' : s.rate.toFixed(1) + '%'}\n平均每檔營收 ${fmtWan(s.rev)}\n售完 ${s.so} 次`;
   const metricBtns = [['rate', '平均售出率'], ['rev', '平均每檔營收']].map(([k, l]) =>
     `<button class="quick-btn ${k === heatMetric ? 'active' : ''}" onclick="selectHeatMetric('${k}')">${l}</button>`).join('');
-
-  const nm = ([k]) => { const [slot, wd] = k.split('@'); return `${wdName(+wd)} ${slot}`; };
-  const banner = best ? `<div class="ins-banner" style="background:var(--purple-lt)">
-      <span style="color:var(--purple);font-weight:700">💡 最強時段：${nm(best)}</span>（${heatMetric === 'rate' ? '平均售出率' : '平均每檔營收'} ${heatFmt(heatVal(best[1]))}，全體 ${heatFmt(base)}）
-      ${worst && worst[0] !== best[0] ? `<br><span style="color:var(--text-mid)">最弱時段：${nm(worst)}（${heatFmt(heatVal(worst[1]))}）。只比較上架 ${HEAT_MIN} 次以上的格子。</span>` : ''}
+  const mName = heatMetric === 'rate' ? '平均售出率' : '平均每檔營收';
+  const banner = M.best ? `<div class="ins-banner" style="background:var(--purple-lt)">
+      <span style="color:var(--purple);font-weight:700">💡 最強時段：${nm(M.best[0])}</span>（${mName} ${mFmt(mVal(M.best[1], heatMetric), heatMetric)}，全體 ${mFmt(M.base, heatMetric)}）
+      ${M.worst && M.worst[0] !== M.best[0] ? `<br><span style="color:var(--text-mid)">最弱時段：${nm(M.worst[0])}（${mFmt(mVal(M.worst[1], heatMetric), heatMetric)}）。只比較上架 ${HEAT_MIN} 次以上的格子。</span>` : ''}
     </div>` : '';
 
+  const openKey = insightOpenKey('heat');
   let detail = '';
-  if (openKey && cells[openKey]) {
-    const s = stats[openKey], [slot, wd] = openKey.split('@');
+  if (openKey && M.cells[openKey]) {
+    const s = M.stats[openKey];
     detail = insightDetail('heat', openKey,
-      `${wdName(+wd)} ${slot} 的商品<span style="font-weight:400;color:var(--text-mid);font-size:12px">　上架 ${s.n} 次・平均售出率 ${s.rate === null ? '-' : s.rate.toFixed(1) + '%'}・營收 ${fmtWan(s.totalRev)}</span>`,
-      cells[openKey], heatMetric === 'rate' ? 'totalSold' : 'totalRevenue');
+      `${nm(openKey)} 的商品<span style="font-weight:400;color:var(--text-mid);font-size:12px">　上架 ${s.n} 次・平均售出率 ${s.rate === null ? '-' : s.rate.toFixed(1) + '%'}・營收 ${fmtWan(s.totalRev)}</span>`,
+      M.cells[openKey], heatMetric === 'rate' ? 'totalSold' : 'totalRevenue');
   }
 
   document.getElementById('view-heat').innerHTML = `${banner}
@@ -1439,11 +1464,70 @@ function renderHeat(data) {
         <div><div class="ins-q">哪個時段最好賣？</div><div class="ins-sub">縱軸檔期 × 橫軸星期。紫色＝高於全體平均（越深越好），灰色＝低於平均；格子裡的 +/− 是與全體平均的差距。點格子看商品</div></div>
         <div style="display:flex;gap:5px">${metricBtns}</div>
       </div>
-      <div class="ins-body" style="overflow-x:auto"><table class="heat-table">
-        <thead><tr><th></th>${WEEKDAY_ORDER.map(wd => `<th style="${wd === 0 || wd === 6 ? 'color:var(--momo)' : ''}">${wdName(wd)}</th>`).join('')}<th>檔期平均</th></tr></thead>
-        <tbody>${body}${foot}</tbody>
-      </table></div>
+      <div class="ins-body" style="overflow-x:auto">${matrixTable('heat', M, rows, cols, heatMetric, '檔期平均', '星期平均', tip)}</div>
       ${insightNotes(data, `平均售出率＝每次上架售出率的平均（每次權重相同）；平均每檔營收＝該格總營收 ÷ 該格出現的天數。上架少於 ${HEAT_MIN} 次的格子淡色顯示、不列入最強／最弱。期間短時每格只有 1～2 天，建議選近 30 天或整月看。`)}
+    </div>${detail}`;
+}
+
+// ── 四、價格 × 折扣甜蜜點 ──
+// 折扣欄位：「5折」＝0.5、「55折」＝0.55、「12折」＝0.12（兩位數＝x.y 折）；「0.9折」＝0.09
+const DISC_BANDS = [
+  { label: '3折以下', min: 0,   max: 0.3 },
+  { label: '3–4折',   min: 0.3, max: 0.4 },
+  { label: '4–5折',   min: 0.4, max: 0.5 },
+  { label: '5–6折',   min: 0.5, max: 0.6 },
+  { label: '6–7折',   min: 0.6, max: 0.7 },
+  { label: '7–8折',   min: 0.7, max: 0.8 },
+  { label: '8折以上', min: 0.8, max: 10 },
+];
+function parseDiscount(s) {
+  const m = String(s || '').trim().match(/^(\d+(?:\.\d+)?)\s*折$/);
+  if (!m) return null;
+  const t = m[1];
+  const v = t.includes('.') ? parseFloat(t) / 10 : (t.length === 1 ? parseInt(t) / 10 : parseInt(t) / 100);
+  return v > 0 && v < 1.0001 ? v : null;
+}
+function discBandIndex(s) {
+  const v = parseDiscount(s);
+  if (v === null) return -1;
+  return DISC_BANDS.findIndex(b => v >= b.min && v < b.max);
+}
+
+function renderPriceDisc(data) {
+  const cellOf = r => { const p = priceBandIndex(r.price), d = discBandIndex(r.discount); return (p < 0 || d < 0) ? null : [String(p), String(d)]; };
+  const M = buildMatrix(data, cellOf, 'rate');
+  const rows = PRICE_BANDS.map((b, i) => ({ key: String(i), html: `<span style="white-space:nowrap">$${b.label}</span>` }));
+  const cols = DISC_BANDS.map((b, i) => ({ key: String(i), html: b.label }));
+  const tip = (rk, ck, s) => `售價 $${PRICE_BANDS[+rk].label}・${DISC_BANDS[+ck].label}\n上架 ${s.n} 次\n平均售出率 ${s.rate === null ? '-' : s.rate.toFixed(1) + '%'}\n營收 ${fmtWan(s.totalRev)}\n售完 ${s.so} 次`;
+  // 甜蜜點：每個價格帶中，售出率最高的折扣級距（只看上架 HEAT_MIN 次以上）
+  const sweet = rk => {
+    const c = DISC_BANDS.map((b, i) => ({ i, s: M.stats[rk + '@' + i] })).filter(x => x.s && x.s.n >= HEAT_MIN && x.s.rate !== null)
+      .sort((a, b) => b.s.rate - a.s.rate)[0];
+    return `<td class="margin" style="white-space:nowrap">${c ? `<b style="color:var(--purple)">${DISC_BANDS[c.i].label}</b><div class="heat-d">${c.s.rate.toFixed(1)}%</div>` : '<span class="heat-n">樣本少</span>'}</td>`;
+  };
+  const unparsed = data.filter(r => discBandIndex(r.discount) < 0).length;
+  const nm = k => { const [p, d] = k.split('@'); return `售價 $${PRICE_BANDS[+p].label}・${DISC_BANDS[+d].label}`; };
+  const banner = M.best ? `<div class="ins-banner" style="background:var(--purple-lt)">
+      <span style="color:var(--purple);font-weight:700">💡 售出率最高的組合：${nm(M.best[0])}</span>（${mFmt(M.best[1].rate, 'rate')}，全體 ${mFmt(M.base, 'rate')}）
+      <br><span style="color:var(--text-mid)">右邊「甜蜜點」欄是每個價格帶售出率最高的折扣級距；如果甜蜜點不是折扣最深的那一格，代表再降價不一定賣得更好。</span>
+    </div>` : '';
+
+  const openKey = insightOpenKey('pricedisc');
+  let detail = '';
+  if (openKey && M.cells[openKey]) {
+    const s = M.stats[openKey];
+    detail = insightDetail('pricedisc', openKey,
+      `${nm(openKey)} 的商品<span style="font-weight:400;color:var(--text-mid);font-size:12px">　上架 ${s.n} 次・平均售出率 ${s.rate === null ? '-' : s.rate.toFixed(1) + '%'}・營收 ${fmtWan(s.totalRev)}</span>`,
+      M.cells[openKey], 'totalSold');
+  }
+
+  document.getElementById('view-pricedisc').innerHTML = `${banner}
+    <div class="card">
+      <div class="ins-head">
+        <div><div class="ins-q">每個價格帶要打幾折才會動？</div><div class="ins-sub">縱軸售價（活動價）× 橫軸折扣，顏色＝平均售出率。紫色＝高於全體平均，灰色＝低於平均。點格子看商品</div></div>
+      </div>
+      <div class="ins-body" style="overflow-x:auto">${matrixTable('pricedisc', M, rows, cols, 'rate', '價格帶平均', '折扣平均', tip, sweet)}</div>
+      ${insightNotes(data, `折扣是 momo 標示的「活動價 ÷ 原價」，原價由品牌自訂，同樣標 5 折，實際讓利可能差很多。上架少於 ${HEAT_MIN} 次的格子淡色顯示、不列入甜蜜點。${unparsed ? `折扣欄位無法辨識的 ${unparsed} 筆不畫。` : ''}`)}
     </div>${detail}`;
 }
 
@@ -1570,219 +1654,497 @@ function renderQuad(data) {
     </div>${detail}`;
 }
 
-// ── 五、配量合理性：開賣組數 × 售出量（對數刻度），45° 線＝賣光 ──
-let allocLow = 5;                 // 售出率低於此數視為「配過量」（可切換 5／10／20%；全體售出率中位數約 9%，固定 20% 會把大多數都算進去）
-const ALLOC_HIGH = 95;            // 售出率達此數（或售完）視為「配太少／秒殺」
-const ALLOC_BRAND_MIN = 5;        // 品牌表只列上架 5 次以上
-const ALLOC_CLASSES = {
-  out:     { label: '賣光／≥95%（配太少）', color: '#dc2626' },
-  mid:     { label: '', color: '#94a3b8' },
-  low:     { label: '', color: '#2563eb' },
-  restock: { label: '▲ 加量（售出偏低）', color: '#7c3aed' },
-  drop:    { label: '📉 開檔後驟降', color: '#ea580c' },
-};
-let allocHide = new Set();
-let allocBrandSort = 'lowPct';
-let allocPts = [];                // 目前畫在圖上的點（供滑鼠查詢）
-
-function allocClass(r, rate) {
-  if (r.openDrop) return 'drop';
-  if (r.restock) return 'restock';
-  if (r.sold_out === '是' || rate >= ALLOC_HIGH) return 'out';
-  if (rate < allocLow) return 'low';
-  return 'mid';
+// ── 視覺洞察共用：日期計算、指定期間的資料、刻度 ──
+function dateAdd(ds, n) {
+  const [y, m, d] = ds.split('/').map(Number);
+  const t = new Date(y, m - 1, d + n);
+  return `${t.getFullYear()}/${String(t.getMonth() + 1).padStart(2, '0')}/${String(t.getDate()).padStart(2, '0')}`;
 }
-function toggleAllocClass(c) { if (allocHide.has(c)) allocHide.delete(c); else allocHide.add(c); drawAlloc(); }
-function selectAllocLow(v) { allocLow = v; renderAlloc(getFilteredData()); }
-function selectAllocBrandSort(k) { allocBrandSort = k; renderAlloc(getFilteredData()); }
+// 和 getFilteredData 相同的篩選（品類、排除疑似異常），但期間自己指定（用來算前一段期間、移動平均）
+function getFilteredRange(start, end) {
+  const excl = document.getElementById('excludeSuspect').checked;
+  const l1 = document.getElementById('catL1Filter').value;
+  const l2 = document.getElementById('catL2Filter').value;
+  return allData.filter(r => r.date >= start && r.date <= end && (!l1 || r.cat1 === l1) && (!l2 || r.cat2 === l2) && !(excl && r.openSuspect));
+}
+// 6 個檔期都有資料的日期（不完整的日子不列入平均）
+function completeDateSet() {
+  const m = {};
+  allData.forEach(r => (m[r.date] = m[r.date] || new Set()).add(r.slot));
+  return new Set(Object.keys(m).filter(d => m[d].size >= 6));
+}
+function niceTicks(max, count) {
+  if (!(max > 0)) return [0, 1];
+  const raw = max / (count || 5), p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map(k => k * p).find(s => s >= raw);
+  const out = []; for (let v = 0; v <= max + step * 0.001; v += step) out.push(v);
+  if (out[out.length - 1] < max) out.push(out[out.length - 1] + step);
+  return out;
+}
+function avg(arr) { return arr.length ? arr.reduce((s, v) => s + v, 0) / arr.length : null; }
+function pctTxt(v, d) { return (v >= 0 ? '+' : '') + v.toFixed(d === undefined ? 1 : d); }
 
-function renderAlloc(data) {
-  ALLOC_CLASSES.mid.label = `${allocLow}～95%`;
-  ALLOC_CLASSES.low.label = `<${allocLow}%（配過量）`;
-  const pts = [];
-  data.forEach(r => {
-    if (r.est === 'doubt') return;
-    const o = parseInt(r.qty_open), s = parseInt(r.sold);
-    if (!(o > 0) || isNaN(s)) return;
-    const rate = s / o * 100;
-    pts.push({ r, o, s, rate, cls: allocClass(r, rate) });
+// ── 一、大盤脈搏：每日營收／售出量，6 檔期分色堆疊＋7 日平均 ──
+let pulseMetric = 'rev';
+const SLOT_COLORS = { '00:00': '#64748b', '07:00': '#16a34a', '11:00': '#2563eb', '14:00': '#7c3aed', '18:00': '#ea580c', '22:00': '#e84393' };
+const EVENT_DAYS = { '09/09': '99', '10/10': '雙10', '11/11': '雙11', '12/12': '雙12' };
+function selectPulseMetric(m) { pulseMetric = m; renderPulse(getFilteredData()); }
+
+function renderPulse(data) {
+  const panel = document.getElementById('view-pulse');
+  const present = [...new Set(data.map(r => r.date))].sort();
+  if (!present.length) { panel.innerHTML = '<div class="card"><div class="placeholder"><div class="big">📈</div>此期間無資料</div></div>'; return; }
+  const isRev = pulseMetric === 'rev';
+  const val = r => (parseInt(r.sold) || 0) * (isRev ? (parseFloat(r.price) || 0) : 1);
+  const fmt = v => isRev ? fmtWan(v) : Math.round(v).toLocaleString('zh-TW');
+  const days = [];
+  for (let d = present[0]; d <= present[present.length - 1]; d = dateAdd(d, 1)) days.push(d);
+  const complete = completeDateSet();
+
+  // 每日每檔期
+  const stack = {};
+  days.forEach(d => { stack[d] = {}; SLOT_ORDER.forEach(s => stack[d][s] = 0); });
+  data.forEach(r => { if (stack[r.date] && r.slot in stack[r.date]) stack[r.date][r.slot] += val(r); });
+  const total = d => SLOT_ORDER.reduce((s, k) => s + stack[d][k], 0);
+
+  // 7 日平均：往前多取 6 天，只用資料完整的日子
+  const wide = {};
+  getFilteredRange(dateAdd(days[0], -6), days[days.length - 1]).forEach(r => wide[r.date] = (wide[r.date] || 0) + val(r));
+  const ma = {};
+  days.forEach(d => {
+    const vs = [];
+    for (let i = 0; i < 7; i++) { const x = dateAdd(d, -i); if (complete.has(x)) vs.push(wide[x] || 0); }
+    ma[d] = vs.length >= 3 ? avg(vs) : null;
   });
-  allocPts = pts;
-  const cnt = c => pts.filter(p => p.cls === c).length;
-  const n = pts.length || 1;
-  const avgRate = pts.length ? pts.reduce((t, p) => t + p.rate, 0) / pts.length : 0;
+  const fullDays = days.filter(d => complete.has(d));
+  const dayAvg = avg(fullDays.map(total));
 
-  // 品牌表：哪些品牌常配過量／常秒殺
-  const brands = {};
-  pts.forEach(p => {
-    const b = p.r.brand || '（無品牌）';
-    const g = brands[b] = brands[b] || { key: b, n: 0, low: 0, out: 0, rateSum: 0, qty: 0 };
-    g.n++; g.rateSum += p.rate; g.qty += p.o;
-    if (p.cls === 'low') g.low++;
-    if (p.cls === 'out') g.out++;
+  // 和前一段同長度期間比較
+  const prevStart = dateAdd(days[0], -days.length), prevEnd = dateAdd(days[0], -1);
+  const prevTot = {};
+  getFilteredRange(prevStart, prevEnd).forEach(r => prevTot[r.date] = (prevTot[r.date] || 0) + val(r));
+  const prevDays = Object.keys(prevTot).filter(d => complete.has(d));
+  const prevAvg = prevDays.length ? avg(prevDays.map(d => prevTot[d])) : null;
+
+  // SVG
+  const W = 900, H = 340, mL = 62, mR = 14, mT = 22, mB = 34;
+  const maxV = Math.max(...days.map(total), ...days.map(d => ma[d] || 0), 1);
+  const ticks = niceTicks(maxV * 1.05, 5), yMax = ticks[ticks.length - 1];
+  const bw = (W - mL - mR) / days.length;
+  const Y = v => mT + (1 - v / yMax) * (H - mT - mB);
+  const openKey = insightOpenKey('pulse');
+  const every = Math.max(1, Math.ceil(days.length / 12));
+  let bars = '', hits = '', labels = '', events = '';
+  days.forEach((d, i) => {
+    const x = mL + i * bw, inc = !complete.has(d);
+    let acc = 0;
+    SLOT_ORDER.forEach(s => {
+      const v = stack[d][s]; if (!v) return;
+      const y0 = Y(acc), y1 = Y(acc + v); acc += v;
+      bars += `<rect x="${(x + bw * 0.12).toFixed(1)}" y="${y1.toFixed(1)}" width="${Math.max(bw * 0.76, 1).toFixed(1)}" height="${Math.max(y0 - y1, 0).toFixed(1)}" fill="${SLOT_COLORS[s]}" opacity="${inc ? .35 : .85}"/>`;
+    });
+    if (d === openKey) bars += `<rect x="${(x + bw * 0.06).toFixed(1)}" y="${mT}" width="${(bw * 0.88).toFixed(1)}" height="${H - mT - mB}" fill="none" stroke="#1e293b" stroke-width="1.5" rx="3"/>`;
+    const tipTxt = `${d}（${WEEKDAY_LABELS[weekdayKey(d)]}）${inc ? '・資料不完整' : ''}\n合計 ${fmt(total(d))}${ma[d] !== null ? `\n7 日平均 ${fmt(ma[d])}` : ''}\n` + SLOT_ORDER.map(s => `${s}　${fmt(stack[d][s])}`).join('\n') + '\n點一下看商品';
+    hits += `<rect x="${x.toFixed(1)}" y="${mT}" width="${bw.toFixed(1)}" height="${H - mT - mB}" fill="transparent" style="cursor:pointer" onclick="selectInsight('pulse','${d}')"><title>${escHtml(tipTxt)}</title></rect>`;
+    if (i % every === 0) labels += `<text x="${(x + bw / 2).toFixed(1)}" y="${H - mB + 15}" text-anchor="middle" font-size="10.5" fill="#94a3b8">${d.slice(5)}</text>`;
+    const ev = EVENT_DAYS[d.slice(5)];
+    if (ev) events += `<line x1="${(x + bw / 2).toFixed(1)}" x2="${(x + bw / 2).toFixed(1)}" y1="${mT}" y2="${H - mB}" stroke="#dc2626" stroke-dasharray="2 3" opacity=".6"/><text x="${(x + bw / 2).toFixed(1)}" y="${mT - 6}" text-anchor="middle" font-size="11" font-weight="700" fill="#dc2626">${ev}</text>`;
   });
-  const blist = Object.values(brands).filter(g => g.n >= ALLOC_BRAND_MIN).map(g => ({ ...g, lowPct: g.low / g.n * 100, outPct: g.out / g.n * 100, avg: g.rateSum / g.n, avgQty: g.qty / g.n }));
-  const sortFn = { lowPct: (a, b) => b.lowPct - a.lowPct || b.n - a.n, outPct: (a, b) => b.outPct - a.outPct || b.n - a.n, n: (a, b) => b.n - a.n };
-  blist.sort(sortFn[allocBrandSort]);
-  const sortBtns = [['lowPct', '依配過量比例'], ['outPct', '依賣光比例'], ['n', '依上架次數']].map(([k, l]) =>
-    `<button class="quick-btn ${k === allocBrandSort ? 'active' : ''}" onclick="selectAllocBrandSort('${k}')">${l}</button>`).join('');
-  const brandRows = blist.slice(0, 30).map((g, i) => `
-    <tr>
-      <td style="color:var(--text-dim);font-family:'DM Mono',monospace;font-size:11px;white-space:nowrap">${dimArrow('alloc', g.key)}${i + 1}</td>
-      <td class="prod-name" style="cursor:pointer" title="點擊展開／收合商品" onclick="toggleDimExpand('alloc', this.dataset.k)" data-k="${escHtml(g.key)}">${escHtml(g.key)}</td>
-      <td class="qty">${g.n}</td>
-      <td class="qty">${Math.round(g.avgQty).toLocaleString('zh-TW')}</td>
-      <td>${miniBar(g.avg, 100, 'var(--text-dim)')}</td>
-      <td class="qty" style="color:var(--blue);font-weight:700">${g.low}（${g.lowPct.toFixed(0)}%）</td>
-      <td class="qty" style="color:var(--red);font-weight:700">${g.out}（${g.outPct.toFixed(0)}%）</td>
-    </tr>${dimDetailRow('alloc', g.key, data.filter(r => (r.brand || '（無品牌）') === g.key), 'listings', 7)}`).join('');
+  const maPts = days.map((d, i) => ma[d] === null ? null : `${(mL + i * bw + bw / 2).toFixed(1)},${Y(ma[d]).toFixed(1)}`);
+  let maPath = '', seg = [];
+  maPts.concat([null]).forEach(p => { if (p) seg.push(p); else { if (seg.length > 1) maPath += `<polyline points="${seg.join(' ')}" fill="none" stroke="#1e293b" stroke-width="2.2"/>`; seg = []; } });
+  const avgLine = dayAvg !== null ? `<line x1="${mL}" x2="${W - mR}" y1="${Y(dayAvg)}" y2="${Y(dayAvg)}" stroke="#475569" stroke-dasharray="5 4"/><text x="${W - mR - 4}" y="${Y(dayAvg) - 5}" text-anchor="end" font-size="10.5" fill="#475569" stroke="#fff" stroke-width="3" paint-order="stroke">期間日均 ${fmt(dayAvg)}</text>` : '';
+  const svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;font-family:inherit" role="img" aria-label="每日${isRev ? '營收' : '售出量'}">
+    ${ticks.map(v => `<line x1="${mL}" x2="${W - mR}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eef2f6"/><text x="${mL - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="10.5" fill="#94a3b8">${fmt(v).replace('$', '')}</text>`).join('')}
+    ${events}${bars}${avgLine}${maPath}${labels}${hits}
+  </svg>`;
+  const legend = SLOT_ORDER.map(s => `<span class="legend-chip" style="cursor:default"><span class="legend-dot" style="background:${SLOT_COLORS[s]}"></span>${s}</span>`).join('')
+    + `<span class="legend-chip" style="cursor:default"><span style="width:16px;height:2px;background:#1e293b;display:inline-block"></span>7 日平均</span>`;
 
-  const legend = Object.entries(ALLOC_CLASSES).map(([c, d]) =>
-    `<span class="legend-chip ${allocHide.has(c) ? 'off' : ''}" onclick="toggleAllocClass('${c}')" title="點一下隱藏／顯示"><span class="legend-dot" style="background:${d.color}"></span>${d.label} ${cnt(c).toLocaleString('zh-TW')}</span>`).join('');
+  // 檔期份額：前半期 vs 後半期
+  let shareTable = '';
+  if (days.length >= 4) {
+    const half = Math.floor(days.length / 2), A = new Set(days.slice(0, half)), B = new Set(days.slice(half));
+    const share = set => { const t = {}; let all = 0; data.forEach(r => { if (set.has(r.date)) { const v = val(r); t[r.slot] = (t[r.slot] || 0) + v; all += v; } }); return SLOT_ORDER.map(s => all ? (t[s] || 0) / all * 100 : 0); };
+    const a = share(A), b = share(B);
+    shareTable = `<div class="card"><div class="card-header"><div class="card-title"><div class="card-dot" style="background:var(--purple)"></div>哪個檔期的份額在擴大？</div>
+      <div class="sort-note">前半期 ${days[0].slice(5)}～${days[half - 1].slice(5)} vs 後半期 ${days[half].slice(5)}～${days[days.length - 1].slice(5)}</div></div>
+      <div style="overflow-x:auto"><table><thead><tr><th>檔期</th><th>前半期份額</th><th>後半期份額</th><th>變化（百分點）</th></tr></thead><tbody>
+      ${SLOT_ORDER.map((s, i) => { const d = b[i] - a[i]; return `<tr><td><span class="slot-tag ${slotTagClass(s)}">${s}</span></td><td class="qty">${a[i].toFixed(1)}%</td><td class="qty">${b[i].toFixed(1)}%</td>
+        <td class="qty" style="font-weight:700;color:${Math.abs(d) < 1 ? 'var(--text-dim)' : d > 0 ? 'var(--green)' : 'var(--red)'}">${Math.abs(d) < 1 ? '持平' : (d > 0 ? '▲ ' : '▼ ') + pctTxt(d)}</td></tr>`; }).join('')}
+      </tbody></table></div></div>`;
+  }
 
-  document.getElementById('view-alloc').innerHTML = `
-    <div class="stat-grid">
-      <div class="stat-card"><div class="sc-row"><div class="sc-label">畫在圖上的上架次數</div><div class="sc-ico">📋</div></div><div class="sc-val" style="color:var(--text-mid)">${pts.length.toLocaleString('zh-TW')}</div><div class="sc-note">不含開賣組數 0 與數量存疑</div></div>
-      <div class="stat-card"><div class="sc-row"><div class="sc-label">賣光／≥95%（配太少）</div><div class="sc-ico">🔥</div></div><div class="sc-val" style="color:var(--red)">${(cnt('out') / n * 100).toFixed(1)}%</div><div class="sc-note">${cnt('out').toLocaleString('zh-TW')} 次，貼近對角線</div></div>
-      <div class="stat-card"><div class="sc-row"><div class="sc-label">售出率 &lt;${allocLow}%（配過量）</div><div class="sc-ico">📦</div></div><div class="sc-val" style="color:var(--blue)">${(cnt('low') / n * 100).toFixed(1)}%</div><div class="sc-note">${cnt('low').toLocaleString('zh-TW')} 次，貼近底部</div></div>
-      <div class="stat-card"><div class="sc-row"><div class="sc-label">平均售出率</div><div class="sc-ico">📊</div></div><div class="sc-val" style="color:var(--text-mid)">${avgRate.toFixed(1)}%</div><div class="sc-note">圖上灰色虛線</div></div>
-    </div>
+  const chg = (dayAvg !== null && prevAvg) ? (dayAvg / prevAvg - 1) * 100 : null;
+  const banner = `<div class="ins-banner" style="background:${chg === null ? 'var(--blue-lt)' : chg >= 0 ? 'var(--green-lt)' : 'var(--red-lt)'}">
+    <span style="font-weight:700;color:${chg === null ? 'var(--blue)' : chg >= 0 ? 'var(--green)' : 'var(--red)'}">${chg === null ? '💡' : chg >= 0 ? '📈 升溫：' : '📉 降溫：'}期間日均${isRev ? '營收' : '售出量'} ${dayAvg === null ? '-' : fmt(dayAvg)}</span>
+    ${chg !== null ? `，前一段同長度期間（${prevStart.slice(5)}～${prevEnd.slice(5)}）${fmt(prevAvg)}，<b>${pctTxt(chg, 0)}%</b>` : '（前一段期間沒有資料可比較）'}
+    ${(() => { const ev = []; for (let d = prevStart; d <= prevEnd; d = dateAdd(d, 1)) if (EVENT_DAYS[d.slice(5)]) ev.push(EVENT_DAYS[d.slice(5)]); return chg !== null && ev.length ? `<br><span style="color:var(--text-mid)">注意：前一段期間含 ${ev.join('、')} 大檔，比較基準偏高。</span>` : ''; })()}
+  </div>`;
+
+  let detail = '';
+  if (openKey && stack[openKey]) {
+    const rowsD = data.filter(r => r.date === openKey);
+    detail = insightDetail('pulse', openKey, `${openKey}（${WEEKDAY_LABELS[weekdayKey(openKey)]}）的商品<span style="font-weight:400;color:var(--text-mid);font-size:12px">　上架 ${rowsD.length} 次・${isRev ? '營收' : '售出量'} ${fmt(total(openKey))}</span>`, rowsD, isRev ? 'totalRevenue' : 'totalSold');
+  }
+  const incCount = days.filter(d => !complete.has(d)).length;
+  const metricBtns = [['rev', '營收'], ['sold', '售出量']].map(([k, l]) =>
+    `<button class="quick-btn ${k === pulseMetric ? 'active' : ''}" onclick="selectPulseMetric('${k}')">${l}</button>`).join('');
+
+  panel.innerHTML = `${banner}
     <div class="card">
       <div class="ins-head">
-        <div><div class="ins-q">組數配得剛好嗎？</div><div class="ins-sub">每個點＝一次上架。橫軸開賣組數、縱軸售出量（都是對數刻度）。紅色對角線＝全部賣光：貼著線＝配太少（秒殺），離線越遠往下＝配太多。滑鼠移上去看商品，點一下看履歷</div></div>
+        <div><div class="ins-q">整體在升溫還是降溫？</div><div class="ins-sub">每根柱子＝一天，依 6 個檔期分色堆疊；黑線＝7 日平均，虛線＝期間日均，紅色虛線標出大檔日。滑鼠移上去看各檔期，點一下看當天商品</div></div>
+        <div style="display:flex;gap:5px">${metricBtns}</div>
       </div>
-      <div class="ins-body">
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px">${legend}
-          <span style="margin-left:auto;font-size:11px;color:var(--text-mid)">配過量門檻</span>${[5, 10, 20].map(v => `<button class="quick-btn ${v === allocLow ? 'active' : ''}" onclick="selectAllocLow(${v})">${v}%</button>`).join('')}</div>
-        <div id="allocWrap" style="position:relative"><canvas id="allocCanvas" style="width:100%;height:440px;display:block"></canvas><div id="allocTip" class="chart-tip"></div></div>
+      <div class="ins-body"><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${legend}</div>${svg}</div>
+      ${insightNotes(data, `${incCount ? `淡色柱子＝資料不完整的日子（缺檔期，或今天還沒結束）${incCount} 天，不列入日均與 7 日平均。` : ''}7 日平均只用資料完整的日子，期間開頭會往前多取 6 天計算。`)}
+    </div>${shareTable}${detail}`;
+}
+
+// ── 六、售出節奏：前半段（開賣→中段）佔整檔售出的比例 ──
+let rhythmDim = 'cat1';
+const RHYTHM_MIN = 10;
+const RHYTHM_DIMS = [['cat1', '大類'], ['cat2', '中類'], ['slot', '檔期'], ['price', '價格帶']];
+function selectRhythmDim(d) { rhythmDim = d; renderRhythm(getFilteredData()); }
+// 前半段售出佔比（%）：(開檔 − 中段) ÷ (開檔 − 結束前)。加量、驟降、推估、存疑、售出 0 的不算
+function frontShare(r) {
+  if (r.est || r.restock || r.openDrop || r.openSwitched || r.mid_qty === '' || r.mid_qty === undefined) return null;
+  const o = parseInt(r.qty_open), m = parseInt(r.mid_qty), c = parseInt(r.qty_close);
+  if ([o, m, c].some(isNaN)) return null;
+  const sold = o - c;
+  if (sold <= 0 || m > o || m < c) return null;
+  return (o - m) / sold * 100;
+}
+
+function renderRhythm(data) {
+  const l1 = document.getElementById('catL1Filter').value;
+  const dim = rhythmDim;
+  const keyFn = {
+    cat1: r => r.cat1 === UNCAT ? null : r.cat1,
+    cat2: r => r.cat1 === UNCAT ? null : (l1 ? r.cat2 : r.cat1 + '／' + r.cat2),
+    slot: r => r.slot,
+    price: r => { const i = priceBandIndex(r.price); return i < 0 ? null : '$' + PRICE_BANDS[i].label; },
+  }[dim];
+  const g = {}; let allN = 0, allSum = 0;
+  data.forEach(r => {
+    const k = keyFn(r), f = frontShare(r);
+    if (k === null || f === null) return;
+    (g[k] = g[k] || { key: k, n: 0, sum: 0, sold: 0 }); g[k].n++; g[k].sum += f; g[k].sold += parseInt(r.sold) || 0;
+    allN++; allSum += f;
+  });
+  const overall = allN ? allSum / allN : null;
+  let list = Object.values(g).filter(x => x.n >= RHYTHM_MIN).map(x => ({ ...x, share: x.sum / x.n }));
+  const hidden = Object.keys(g).length - list.length;
+  let capped = 0;
+  if (dim === 'slot') list.sort((a, b) => SLOT_ORDER.indexOf(a.key) - SLOT_ORDER.indexOf(b.key));
+  else if (dim === 'price') list.sort((a, b) => PRICE_BANDS.findIndex(p => '$' + p.label === a.key) - PRICE_BANDS.findIndex(p => '$' + p.label === b.key));
+  else {
+    if (list.length > 30) { capped = list.length; list = list.sort((a, b) => b.n - a.n).slice(0, 30); }
+    list.sort((a, b) => b.share - a.share);
+  }
+  const openKey = insightOpenKey('rhythm');
+
+  let svg = '<div class="placeholder"><div class="big">⏱️</div>此期間可計算的上架次數不足</div>';
+  if (list.length) {
+    const rowH = 26, mL = 190, mR = 70, mT = 26, W = 900, H = mT + list.length * rowH + 30;
+    const X = v => mL + v / 100 * (W - mL - mR);
+    const rows = list.map((x, i) => {
+      const y = mT + i * rowH, front = x.share >= 50, sel = x.key === openKey;
+      const x0 = X(Math.min(50, x.share)), x1 = X(Math.max(50, x.share));
+      const label = x.key.length > 14 ? x.key.slice(0, 13) + '…' : x.key;
+      return `<g style="cursor:pointer" onclick="selectInsight('rhythm', this.dataset.k)" data-k="${escHtml(x.key)}">
+        <rect x="0" y="${y}" width="${W}" height="${rowH}" fill="${sel ? '#dbeafe' : i % 2 ? '#f8fafc' : 'transparent'}"/>
+        <text x="${mL - 8}" y="${y + 17}" text-anchor="end" font-size="12" fill="#1e293b" font-weight="${sel ? 700 : 400}">${escHtml(label)}</text>
+        <rect x="${x0.toFixed(1)}" y="${y + 5}" width="${Math.max(x1 - x0, 1.5).toFixed(1)}" height="${rowH - 10}" rx="3" fill="${front ? '#e84393' : '#2563eb'}" opacity=".8"/>
+        <text x="${(front ? x1 + 5 : x0 - 5).toFixed(1)}" y="${y + 17}" text-anchor="${front ? 'start' : 'end'}" font-size="11" font-family="DM Mono, monospace" fill="${front ? '#be185d' : '#1d4ed8'}" font-weight="700">${x.share.toFixed(0)}%</text>
+        <text x="${W - 6}" y="${y + 17}" text-anchor="end" font-size="10.5" fill="#94a3b8">${x.n} 次</text>
+        <title>${escHtml(x.key)}\n前半段售出佔 ${x.share.toFixed(1)}%（後半段 ${(100 - x.share).toFixed(1)}%）\n計入 ${x.n} 次上架・售出 ${x.sold.toLocaleString('zh-TW')}\n點一下看商品</title>
+      </g>`;
+    }).join('');
+    const gridV = [0, 25, 50, 75, 100];
+    svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;font-family:inherit" role="img" aria-label="售出節奏">
+      <text x="${X(25)}" y="14" text-anchor="middle" font-size="11.5" font-weight="700" fill="#2563eb">◀ 後段發力（逛到才買）</text>
+      <text x="${X(75)}" y="14" text-anchor="middle" font-size="11.5" font-weight="700" fill="#e84393">前段爆發（等開賣搶）▶</text>
+      ${gridV.map(v => `<line x1="${X(v)}" x2="${X(v)}" y1="${mT - 4}" y2="${H - 26}" stroke="${v === 50 ? '#475569' : '#eef2f6'}" ${v === 50 ? '' : ''}/><text x="${X(v)}" y="${H - 10}" text-anchor="middle" font-size="10.5" fill="#94a3b8">${v}%</text>`).join('')}
+      ${rows}
+      ${overall !== null ? `<line x1="${X(overall)}" x2="${X(overall)}" y1="${mT - 4}" y2="${H - 26}" stroke="#1e293b" stroke-dasharray="4 3"/><text x="${X(overall) + 4}" y="${H - 28}" font-size="10.5" fill="#1e293b" stroke="#fff" stroke-width="3" paint-order="stroke">全體 ${overall.toFixed(0)}%</text>` : ''}
+    </svg>`;
+  }
+
+  const dimBtns = RHYTHM_DIMS.map(([k, l]) => `<button class="quick-btn ${k === rhythmDim ? 'active' : ''}" onclick="selectRhythmDim('${k}')">${l}</button>`).join('');
+  const fastest = list.length ? list.slice().sort((a, b) => b.share - a.share)[0] : null;
+  const slowest = list.length ? list.slice().sort((a, b) => a.share - b.share)[0] : null;
+  const banner = (overall !== null && fastest) ? `<div class="ins-banner" style="background:var(--momo-lt)">
+      <span style="color:var(--momo);font-weight:700">💡 全體有 ${overall.toFixed(0)}% 的售出發生在前半段</span>${overall > 55 ? '，限時搶購以「開賣就搶」為主' : overall < 45 ? '，買氣偏向後段' : '，前後段大致平均'}。
+      <br><span style="color:var(--text-mid)">最前段集中：${escHtml(fastest.key)}（${fastest.share.toFixed(0)}%）；最後段發力：${escHtml(slowest.key)}（${slowest.share.toFixed(0)}%）。</span>
+    </div>` : '';
+
+  let detail = '';
+  if (openKey && g[openKey]) {
+    detail = insightDetail('rhythm', openKey, `${escHtml(openKey)} 的商品<span style="font-weight:400;color:var(--text-mid);font-size:12px">　前半段售出佔 ${(g[openKey].sum / g[openKey].n).toFixed(1)}%</span>`,
+      data.filter(r => keyFn(r) === openKey), 'totalSold');
+  }
+
+  document.getElementById('view-rhythm').innerHTML = `${banner}
+    <div class="card">
+      <div class="ins-head">
+        <div><div class="ins-q">開賣就被搶，還是後段才賣？</div><div class="ins-sub">每一列＝前半段（開賣到時段中點）售出佔整檔售出的比例。50% 代表前後段一樣快；右邊粉紅＝前段爆發，左邊藍色＝後段發力。點一列看商品</div></div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap">${dimBtns}</div>
       </div>
-      ${insightNotes(data, `分類規則：售完或售出率 ≥ ${ALLOC_HIGH}% 算「配太少」；售出率 &lt; ${allocLow}% 算「配過量」。▲ 加量與 📉 驟降的點另外上色、不計入這兩類（數字本身不準）。對數刻度讓 30 組和 3,000 組的商品能放在同一張圖。`)}
+      <div class="ins-body">${svg}</div>
+      ${insightNotes(data, `中段只在時段中點抓一次，所以每次上架只有「前半段／後半段」兩個數字。計算時排除：售出 0、▲ 加量、📉 驟降、推估／存疑的紀錄（數字不準）。每次上架權重相同。計入少於 ${RHYTHM_MIN} 次的組別不畫${hidden ? `（${hidden} 個）` : ''}。${capped ? `中類共 ${capped} 個，只畫計入次數最多的 30 個。` : ''}${dim.startsWith('cat') ? '未分類不畫。' : ''}`)}
+    </div>${detail}`;
+}
+
+// ── 七、回鍋效應：第幾次上檔 × 平均售出率 ──
+const REPEAT_BUCKETS = [
+  { label: '第 1 次', min: 1, max: 1 }, { label: '第 2 次', min: 2, max: 2 }, { label: '第 3 次', min: 3, max: 3 },
+  { label: '第 4 次', min: 4, max: 4 }, { label: '第 5 次', min: 5, max: 5 }, { label: '第 6–10 次', min: 6, max: 10 },
+  { label: '第 11 次以上', min: 11, max: Infinity },
+];
+let repeatExclEarly = true;
+function toggleRepeatEarly() { repeatExclEarly = !repeatExclEarly; renderRepeat(getFilteredData()); }
+function repeatBucket(n) { return REPEAT_BUCKETS.findIndex(b => n >= b.min && n <= b.max); }
+
+// 依全部歷史資料（2026/08/10 起）幫每一筆標上「第幾次上檔」與該商品第 1 次的售出率
+function annotateRepeat() {
+  const by = {};
+  allData.forEach(r => (by[r.icode] = by[r.icode] || []).push(r));
+  Object.values(by).forEach(list => {
+    list.sort((a, b) => (a.date + a.slot).localeCompare(b.date + b.slot));
+    const first = list[0];
+    list.forEach((r, i) => { r._nth = i + 1; r._first = first; r._total = list.length; });
+  });
+}
+
+function renderRepeat(data) {
+  annotateRepeat();
+  const dates = [...new Set(allData.map(r => r.date))].sort();
+  const earlyEnd = dateAdd(dates[0], 6);      // 監控開始的第一週：這段首次出現的商品，可能之前就上過檔
+  const rows = data.filter(r => r.est !== 'doubt' && r._nth && !(repeatExclEarly && r._first.date <= earlyEnd));
+  const rate = r => parseFloat(r.sell_rate) || 0;
+  const B = REPEAT_BUCKETS.map(() => ({ n: 0, sum: 0, dn: 0, dsum: 0, icodes: new Set() }));
+  rows.forEach(r => {
+    const b = B[repeatBucket(r._nth)];
+    b.n++; b.sum += rate(r); b.icodes.add(r.icode);
+    if (r._nth > 1 && r._first.est !== 'doubt') { b.dn++; b.dsum += rate(r) - rate(r._first); }
+  });
+  const overall = avg(rows.map(rate));
+  const openKey = insightOpenKey('repeat');
+
+  // 左：各次數的平均售出率
+  const W = 440, H = 260, mL = 44, mR = 10, mT = 18, mB = 46;
+  const bw = (W - mL - mR) / B.length;
+  const vals = B.map(b => b.n ? b.sum / b.n : 0);
+  const yt = niceTicks(Math.max(...vals, overall || 0, 1) * 1.1, 4), yMax = yt[yt.length - 1];
+  const Y = v => mT + (1 - v / yMax) * (H - mT - mB);
+  const left = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;font-family:inherit" role="img" aria-label="第幾次上檔的平均售出率">
+    ${yt.map(v => `<line x1="${mL}" x2="${W - mR}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eef2f6"/><text x="${mL - 5}" y="${Y(v) + 4}" text-anchor="end" font-size="10" fill="#94a3b8">${v}%</text>`).join('')}
+    ${B.map((b, i) => {
+      const x = mL + i * bw, v = vals[i], sel = String(i) === openKey;
+      return `<g style="cursor:pointer" onclick="selectInsight('repeat','${i}')">
+        <rect x="${x}" y="${mT}" width="${bw}" height="${H - mT - mB}" fill="${sel ? '#dbeafe' : 'transparent'}"/>
+        ${b.n ? `<rect x="${(x + bw * .18).toFixed(1)}" y="${Y(v).toFixed(1)}" width="${(bw * .64).toFixed(1)}" height="${(Y(0) - Y(v)).toFixed(1)}" rx="3" fill="#7c3aed" opacity="${b.n < 30 ? .35 : .8}"/>
+        <text x="${(x + bw / 2).toFixed(1)}" y="${(Y(v) - 4).toFixed(1)}" text-anchor="middle" font-size="10.5" font-family="DM Mono, monospace" font-weight="700" fill="#5b21b6">${v.toFixed(1)}</text>` : ''}
+        <text x="${(x + bw / 2).toFixed(1)}" y="${H - mB + 14}" text-anchor="middle" font-size="10" fill="#475569">${REPEAT_BUCKETS[i].label.replace('第 ', '').replace(' 次', '').replace('以上', '+')}</text>
+        <text x="${(x + bw / 2).toFixed(1)}" y="${H - mB + 27}" text-anchor="middle" font-size="9.5" fill="#94a3b8">${b.n} 次</text>
+        <title>${REPEAT_BUCKETS[i].label}上檔\n上架 ${b.n} 次・${b.icodes.size} 項商品\n平均售出率 ${v.toFixed(1)}%\n點一下看商品</title></g>`;
+    }).join('')}
+    ${overall !== null ? `<line x1="${mL}" x2="${W - mR}" y1="${Y(overall)}" y2="${Y(overall)}" stroke="#475569" stroke-dasharray="5 4"/><text x="${mL + 4}" y="${Y(overall) - 4}" font-size="10" fill="#475569" stroke="#fff" stroke-width="3" paint-order="stroke">全體 ${overall.toFixed(1)}%</text>` : ''}
+    <text x="${(mL + W - mR) / 2}" y="${H - 4}" text-anchor="middle" font-size="11" fill="#475569">第幾次上檔 →</text>
+  </svg>`;
+
+  // 右：同一商品，和自己第 1 次比（百分點）
+  const dv = B.map(b => b.dn ? b.dsum / b.dn : null);
+  const dAbs = Math.max(2, ...dv.filter(v => v !== null).map(Math.abs));
+  const dt = niceTicks(dAbs * 1.15, 3), dMax = dt[dt.length - 1];
+  const Y2 = v => mT + (1 - (v + dMax) / (2 * dMax)) * (H - mT - mB);
+  const right = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;font-family:inherit" role="img" aria-label="同一商品和第 1 次相比">
+    ${dt.flatMap(v => v ? [v, -v] : [0]).map(v => `<line x1="${mL}" x2="${W - mR}" y1="${Y2(v)}" y2="${Y2(v)}" stroke="${v ? '#eef2f6' : '#475569'}"/><text x="${mL - 5}" y="${Y2(v) + 4}" text-anchor="end" font-size="10" fill="#94a3b8">${v > 0 ? '+' : ''}${v}</text>`).join('')}
+    ${B.map((b, i) => {
+      const x = mL + i * bw, v = dv[i];
+      if (i === 0) return `<text x="${(x + bw / 2).toFixed(1)}" y="${(Y2(0) - 6).toFixed(1)}" text-anchor="middle" font-size="10" fill="#94a3b8">基準</text><text x="${(x + bw / 2).toFixed(1)}" y="${H - mB + 14}" text-anchor="middle" font-size="10" fill="#475569">1</text>`;
+      const up = v !== null && v >= 0;
+      return `<g>${v !== null ? `<rect x="${(x + bw * .18).toFixed(1)}" y="${Math.min(Y2(0), Y2(v)).toFixed(1)}" width="${(bw * .64).toFixed(1)}" height="${Math.max(Math.abs(Y2(v) - Y2(0)), 1).toFixed(1)}" rx="3" fill="${up ? '#16a34a' : '#dc2626'}" opacity="${b.dn < 30 ? .35 : .8}"/>
+        <text x="${(x + bw / 2).toFixed(1)}" y="${(up ? Y2(v) - 4 : Y2(v) + 12).toFixed(1)}" text-anchor="middle" font-size="10.5" font-family="DM Mono, monospace" font-weight="700" fill="${up ? '#15803d' : '#b91c1c'}">${pctTxt(v)}</text>` : ''}
+        <text x="${(x + bw / 2).toFixed(1)}" y="${H - mB + 14}" text-anchor="middle" font-size="10" fill="#475569">${REPEAT_BUCKETS[i].label.replace('第 ', '').replace(' 次', '').replace('以上', '+')}</text>
+        <title>${REPEAT_BUCKETS[i].label}上檔，和同一商品第 1 次相比\n${v === null ? '無資料' : pctTxt(v) + ' 個百分點'}（${b.dn} 次）</title></g>`;
+    }).join('')}
+    <text x="${(mL + W - mR) / 2}" y="${H - 4}" text-anchor="middle" font-size="11" fill="#475569">第幾次上檔 →</text>
+  </svg>`;
+
+  // 常回鍋的商品
+  const prod = {};
+  rows.forEach(r => {
+    const p = prod[r.icode] = prod[r.icode] || { icode: r.icode, name: r.name, brand: r.brand, total: r._total, first: r._first, n: 0, sum: 0, last: r };
+    p.n++; p.sum += rate(r);
+    if ((r.date + r.slot) > (p.last.date + p.last.slot)) { p.last = r; p.name = r.name; p.brand = r.brand; }
+  });
+  const evergreen = Object.values(prod).filter(p => p.total >= 5).sort((a, b) => b.total - a.total || b.sum / b.n - a.sum / a.n).slice(0, 20);
+  const evRows = evergreen.map((p, i) => {
+    const f = p.first.est === 'doubt' ? null : rate(p.first), l = rate(p.last), a = p.sum / p.n;
+    const trend = f === null ? '-' : l - f >= 3 ? '<span style="color:var(--green);font-weight:700">▲ 走強</span>' : l - f <= -3 ? '<span style="color:var(--red);font-weight:700">▼ 疲乏</span>' : '<span style="color:var(--text-dim)">持平</span>';
+    return `<tr>
+      <td style="color:var(--text-dim);font-family:'DM Mono',monospace;font-size:11px">${i + 1}</td>
+      <td><div class="prod-name" style="cursor:pointer;color:var(--blue);text-decoration:underline dotted" onclick="gotoHistory('${p.icode}')" title="點擊查看完整履歷">${escHtml(p.name)}</div><div class="prod-brand">${escHtml(p.brand)} ・ ${icodeLink(p.icode)}</div></td>
+      <td class="qty">${p.total}</td><td class="qty">${p.n}</td>
+      <td class="qty">${f === null ? '-' : f.toFixed(1) + '%'}<div class="prod-brand">${p.first.date.slice(5)}</div></td>
+      <td class="qty" style="font-weight:700;color:${a >= (overall || 0) ? 'var(--purple)' : 'var(--text-mid)'}">${a.toFixed(1)}%</td>
+      <td class="qty">${l.toFixed(1)}%<div class="prod-brand">${p.last.date.slice(5)}</div></td>
+      <td>${trend}</td>
+    </tr>`;
+  }).join('');
+
+  const later = B.slice(1).filter(b => b.dn >= 30);
+  const avgLaterDelta = later.length ? later.reduce((s, b) => s + b.dsum, 0) / later.reduce((s, b) => s + b.dn, 0) : null;
+  const banner = avgLaterDelta !== null ? `<div class="ins-banner" style="background:${avgLaterDelta < 0 ? 'var(--orange-lt)' : 'var(--green-lt)'}">
+      <span style="font-weight:700;color:${avgLaterDelta < 0 ? 'var(--orange)' : 'var(--green)'}">💡 同一商品再上檔，售出率平均比第 1 次${avgLaterDelta < 0 ? '低' : '高'} ${Math.abs(avgLaterDelta).toFixed(1)} 個百分點</span>
+      <br><span style="color:var(--text-mid)">左圖是各次數的平均售出率（會被「能一直回鍋的通常本來就好賣」影響）；右圖只拿同一商品和自己第 1 次比，比較能看出疲乏。</span>
+    </div>` : '';
+
+  let detail = '';
+  if (openKey !== null && B[+openKey] && B[+openKey].n) {
+    const bi = +openKey;
+    detail = insightDetail('repeat', openKey, `${REPEAT_BUCKETS[bi].label}上檔的商品<span style="font-weight:400;color:var(--text-mid);font-size:12px">　上架 ${B[bi].n} 次・平均售出率 ${(B[bi].sum / B[bi].n).toFixed(1)}%</span>`,
+      rows.filter(r => repeatBucket(r._nth) === bi), 'totalSold');
+  }
+
+  document.getElementById('view-repeat').innerHTML = `${banner}
+    <div class="card">
+      <div class="ins-head">
+        <div><div class="ins-q">第幾次上檔之後會疲乏？</div><div class="ins-sub">「第幾次」依全部歷史資料計算（不受上方期間影響），期間只決定要看哪些上架紀錄。點左圖的柱子看商品</div></div>
+        <label class="q-label" style="font-weight:500;cursor:pointer;font-size:12px" title="監控從 ${dates[0]} 開始，第一週首次出現的商品，可能在監控前就上過檔，「第幾次」會算少">
+          <input type="checkbox" ${repeatExclEarly ? 'checked' : ''} onchange="toggleRepeatEarly()"> 排除 ${dates[0].slice(5)}～${earlyEnd.slice(5)} 首次出現的商品</label>
+      </div>
+      <div class="ins-body" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px">
+        <div><div style="font-size:12px;font-weight:700;margin-bottom:4px">各次數的平均售出率（%）</div>${left}</div>
+        <div><div style="font-size:12px;font-weight:700;margin-bottom:4px">同一商品和自己第 1 次相比（百分點）</div>${right}</div>
+      </div>
+      ${insightNotes(data, `淡色柱子＝樣本少於 30 次。存疑紀錄不計入。監控從 ${dates[0]} 開始，更早的上檔次數算不到。`)}
     </div>
     <div class="card">
-      <div class="card-header">
-        <div class="card-title"><div class="card-dot" style="background:var(--blue)"></div>哪些品牌常配過量／常秒殺？<span class="sort-note" style="font-weight:400">（上架 ${ALLOC_BRAND_MIN} 次以上，前 30 名）</span></div>
-        <div style="display:flex;gap:5px;flex-wrap:wrap">${sortBtns}</div>
-      </div>
+      <div class="card-header"><div class="card-title"><div class="card-dot" style="background:var(--purple)"></div>常回鍋的商品（累計上檔 5 次以上，前 20 名）</div>
+        <div class="sort-note">趨勢＝最近一次比第 1 次高／低 3 個百分點以上</div></div>
       <div style="overflow-x:auto"><table>
-        <thead><tr><th>#</th><th>品牌</th><th>上架次數</th><th>平均開賣組數</th><th>平均售出率</th><th>配過量（&lt;${allocLow}%）</th><th>賣光（配太少）</th></tr></thead>
-        <tbody>${brandRows || `<tr><td colspan="7" style="text-align:center;color:var(--text-dim);padding:30px">此期間沒有上架 ${ALLOC_BRAND_MIN} 次以上的品牌</td></tr>`}</tbody>
+        <thead><tr><th>#</th><th>商品名稱</th><th>累計上檔</th><th>期間上架</th><th>第 1 次售出率</th><th>期間平均售出率</th><th>最近一次售出率</th><th>趨勢</th></tr></thead>
+        <tbody>${evRows || '<tr><td colspan="8" style="text-align:center;color:var(--text-dim);padding:30px">此期間沒有累計上檔 5 次以上的商品</td></tr>'}</tbody>
       </table></div>
+    </div>${detail}`;
+}
+
+// ── 八、品牌集中度：帕雷托圖（品牌營收長條＋累計 %）──
+const PARETO_SHOW = 30;
+
+function paretoCalc(rows) {
+  const list = aggregateByKey(rows, r => r.brand || '（無品牌）').sort((a, b) => b.totalRevenue - a.totalRevenue);
+  const total = list.reduce((s, g) => s + g.totalRevenue, 0);
+  let cum = 0;
+  list.forEach((g, i) => { cum += g.totalRevenue; g.cum = total ? cum / total * 100 : 0; g.rank = i + 1; });
+  const k20 = Math.max(1, Math.ceil(list.length * 0.2));
+  const top20 = list.length ? list[k20 - 1].cum : 0;
+  const to80 = list.findIndex(g => g.cum >= 80) + 1;
+  return { list, total, k20, top20, to80 };
+}
+
+function renderPareto(data) {
+  const cur = paretoCalc(data);
+  const days = [...new Set(data.map(r => r.date))].sort();
+  let prev = null, prevStart = '', prevEnd = '';
+  if (days.length) {
+    const len = Math.round((new Date(days[days.length - 1].replace(/\//g, '-')) - new Date(days[0].replace(/\//g, '-'))) / 864e5) + 1;
+    prevStart = dateAdd(days[0], -len); prevEnd = dateAdd(days[0], -1);
+    const pr = getFilteredRange(prevStart, prevEnd);
+    if (pr.length) prev = paretoCalc(pr);
+  }
+  const prevRank = {}; if (prev) prev.list.forEach(g => prevRank[g.key] = g.rank);
+  const openKey = insightOpenKey('pareto');
+
+  let svg = '<div class="placeholder"><div class="big">🏷️</div>此期間無資料</div>';
+  const show = cur.list.slice(0, PARETO_SHOW);
+  if (show.length) {
+    const W = 900, H = 360, mL = 62, mR = 44, mT = 16, mB = 96;
+    const bw = (W - mL - mR) / show.length;
+    const yt = niceTicks(show[0].totalRevenue * 1.05, 5), yMax = yt[yt.length - 1];
+    const Y = v => mT + (1 - v / yMax) * (H - mT - mB);
+    const Yp = p => mT + (1 - p / 100) * (H - mT - mB);
+    const bars = show.map((g, i) => {
+      const x = mL + i * bw, sel = g.key === openKey, isTop = g.rank <= cur.k20;
+      const nb = prev && !(g.key in prevRank);
+      const name = g.key.length > 7 ? g.key.slice(0, 6) + '…' : g.key;
+      return `<g style="cursor:pointer" onclick="selectInsight('pareto', this.dataset.k)" data-k="${escHtml(g.key)}">
+        <rect x="${x}" y="${mT}" width="${bw}" height="${H - mT - mB}" fill="${sel ? '#dbeafe' : 'transparent'}"/>
+        <rect x="${(x + bw * .15).toFixed(1)}" y="${Y(g.totalRevenue).toFixed(1)}" width="${(bw * .7).toFixed(1)}" height="${(Y(0) - Y(g.totalRevenue)).toFixed(1)}" rx="2" fill="${isTop ? '#7c3aed' : '#c4b5fd'}"/>
+        ${nb ? `<text x="${(x + bw / 2).toFixed(1)}" y="${(Y(g.totalRevenue) - 4).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#16a34a">新</text>` : ''}
+        <text transform="translate(${(x + bw / 2 + 3).toFixed(1)} ${H - mB + 8}) rotate(-50)" text-anchor="end" font-size="10.5" fill="#475569" font-weight="${sel ? 700 : 400}">${escHtml(name)}</text>
+        <title>#${g.rank} ${escHtml(g.key)}\n營收 ${fmtWan(g.totalRevenue)}（佔 ${(g.totalRevenue / cur.total * 100).toFixed(1)}%）\n累計 ${g.cum.toFixed(1)}%\n${prev ? (g.key in prevRank ? `前一段期間排名 #${prevRank[g.key]}` : '前一段期間沒有上架（新品牌）') : ''}\n點一下看商品</title></g>`;
+    }).join('');
+    const line = show.map((g, i) => `${(mL + i * bw + bw / 2).toFixed(1)},${Yp(g.cum).toFixed(1)}`).join(' ');
+    svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;font-family:inherit" role="img" aria-label="品牌營收帕雷托圖">
+      ${yt.map(v => `<line x1="${mL}" x2="${W - mR}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eef2f6"/><text x="${mL - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="10.5" fill="#94a3b8">${fmtWan(v).replace('$', '')}</text>`).join('')}
+      ${[0, 20, 40, 60, 80, 100].map(p => `<text x="${W - mR + 6}" y="${Yp(p) + 4}" font-size="10.5" fill="#e84393">${p}%</text>`).join('')}
+      <line x1="${mL}" x2="${W - mR}" y1="${Yp(80)}" y2="${Yp(80)}" stroke="#e84393" stroke-dasharray="5 4" opacity=".7"/>
+      ${bars}
+      <polyline points="${line}" fill="none" stroke="#e84393" stroke-width="2.2"/>
+      ${show.map((g, i) => `<circle cx="${(mL + i * bw + bw / 2).toFixed(1)}" cy="${Yp(g.cum).toFixed(1)}" r="2.6" fill="#e84393" style="pointer-events:none"/>`).join('')}
+    </svg>`;
+  }
+
+  const delta = prev ? cur.top20 - prev.top20 : null;
+  const newTop = prev ? cur.list.slice(0, 20).filter(g => !prevRank[g.key] || prevRank[g.key] > 20) : [];
+  const banner = cur.list.length ? `<div class="ins-banner" style="background:var(--purple-lt)">
+      <span style="color:var(--purple);font-weight:700">💡 前 20% 品牌（${cur.k20} 個）拿走 ${cur.top20.toFixed(1)}% 營收</span>；共 ${cur.list.length} 個品牌，前 ${cur.to80} 個品牌就佔 80%。
+      ${delta !== null ? `<br><span style="color:var(--text-mid)">前一段同長度期間（${prevStart.slice(5)}～${prevEnd.slice(5)}）前 20% 品牌佔 ${prev.top20.toFixed(1)}%，集中度 <b style="color:${delta >= 0 ? 'var(--red)' : 'var(--green)'}">${delta >= 0 ? '上升' : '下降'} ${Math.abs(delta).toFixed(1)} 個百分點</b>。本期前 20 名中有 ${newTop.length} 個是新擠進來的。</span>` : ''}
+    </div>` : '';
+
+  const stat = `<div class="stat-grid">
+      <div class="stat-card"><div class="sc-row"><div class="sc-label">品牌數</div><div class="sc-ico">🏷️</div></div><div class="sc-val" style="color:var(--text-mid)">${cur.list.length}</div><div class="sc-note">${prev ? `前一段 ${prev.list.length}` : '&nbsp;'}</div></div>
+      <div class="stat-card"><div class="sc-row"><div class="sc-label">前 20% 品牌營收佔比</div><div class="sc-ico">📊</div></div><div class="sc-val" style="color:var(--purple)">${cur.top20.toFixed(1)}%</div><div class="sc-note">${prev ? `前一段 ${prev.top20.toFixed(1)}%` : '&nbsp;'}</div></div>
+      <div class="stat-card"><div class="sc-row"><div class="sc-label">達 80% 營收的品牌數</div><div class="sc-ico">🎯</div></div><div class="sc-val" style="color:var(--momo)">${cur.to80}</div><div class="sc-note">${prev ? `前一段 ${prev.to80}` : '&nbsp;'}</div></div>
+      <div class="stat-card"><div class="sc-row"><div class="sc-label">前 20 名中的新面孔</div><div class="sc-ico">🆕</div></div><div class="sc-val" style="color:var(--green)">${prev ? newTop.length : '-'}</div><div class="sc-note" title="${escHtml(newTop.map(g => g.key).join('、'))}">${newTop.slice(0, 4).map(g => escHtml(g.key)).join('、') || '&nbsp;'}</div></div>
     </div>`;
 
-  drawAlloc();
-  const cv = document.getElementById('allocCanvas');
-  cv.onmousemove = e => allocHover(e);
-  cv.onmouseleave = () => { document.getElementById('allocTip').style.display = 'none'; cv.style.cursor = 'default'; };
-  cv.onclick = e => { const p = allocNearest(e); if (p) gotoHistory(p.r.icode); };
+  const tRows = cur.list.slice(0, 20).map(g => {
+    const pr = prevRank[g.key];
+    const move = !prev ? '-' : !pr ? '<span style="color:var(--green);font-weight:700">新品牌</span>' : pr > 20 ? `<span style="color:var(--green);font-weight:700">↑ 新進（前期 #${pr}）</span>` : pr === g.rank ? '<span style="color:var(--text-dim)">—</span>' : pr > g.rank ? `<span style="color:var(--green)">↑ ${pr - g.rank}</span>` : `<span style="color:var(--red)">↓ ${g.rank - pr}</span>`;
+    return `<tr style="cursor:pointer" onclick="selectInsight('pareto', this.dataset.k)" data-k="${escHtml(g.key)}">
+      <td style="color:var(--text-dim);font-family:'DM Mono',monospace;font-size:11px">${g.rank}</td>
+      <td class="prod-name">${escHtml(g.key)}</td>
+      <td class="qty">${fmtMoney(g.totalRevenue)}</td>
+      <td class="qty">${(g.totalRevenue / cur.total * 100).toFixed(1)}%</td>
+      <td class="qty">${g.cum.toFixed(1)}%</td>
+      <td class="qty">${pr ? '#' + pr : '-'}</td>
+      <td>${move}</td></tr>`;
+  }).join('');
+
+  let detail = '';
+  const og = openKey && cur.list.find(g => g.key === openKey);
+  if (og) detail = insightDetail('pareto', openKey, `${escHtml(openKey)} 的商品<span style="font-weight:400;color:var(--text-mid);font-size:12px">　#${og.rank}・營收 ${fmtWan(og.totalRevenue)}（佔 ${(og.totalRevenue / cur.total * 100).toFixed(1)}%）</span>`,
+    data.filter(r => (r.brand || '（無品牌）') === openKey), 'totalRevenue');
+
+  document.getElementById('view-pareto').innerHTML = `${banner}${stat}
+    <div class="card">
+      <div class="ins-head">
+        <div><div class="ins-q">營收是不是集中在少數品牌？</div><div class="ins-sub">長條＝品牌營收（前 ${PARETO_SHOW} 名，深紫＝前 20% 品牌），粉紅線＝累計佔比（右軸），虛線＝80%。綠色「新」＝前一段期間沒上架的品牌。點長條看商品</div></div>
+      </div>
+      <div class="ins-body">${svg}</div>
+      ${insightNotes(data, `營收＝售出量 × 活動價。品牌名稱以 momo 頁面為準，同一品牌不同寫法（例如「石頭科技」與「Roborock 石頭科技」）會被拆開計算。`)}
+    </div>${detail}
+    <div class="card">
+      <div class="card-header"><div class="card-title"><div class="card-dot" style="background:var(--purple)"></div>前 20 名品牌與排名變化</div>
+        <div class="sort-note">${prev ? `和前一段同長度期間（${prevStart.slice(5)}～${prevEnd.slice(5)}）比較・點一列看商品` : '前一段期間沒有資料可比較'}</div></div>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>#</th><th>品牌</th><th>期間營收</th><th>佔比</th><th>累計佔比</th><th>前期排名</th><th>排名變化</th></tr></thead>
+        <tbody>${tRows || '<tr><td colspan="7" style="text-align:center;color:var(--text-dim);padding:30px">此期間無資料</td></tr>'}</tbody>
+      </table></div>
+    </div>`;
 }
-
-function drawAlloc() {
-  const cv = document.getElementById('allocCanvas');
-  if (!cv) return;
-  document.querySelectorAll('#view-alloc .legend-chip').forEach((el, i) => el.classList.toggle('off', allocHide.has(Object.keys(ALLOC_CLASSES)[i])));
-  const dpr = window.devicePixelRatio || 1;
-  const W = cv.clientWidth, H = cv.clientHeight;
-  if (!W) return;
-  cv.width = W * dpr; cv.height = H * dpr;
-  const ctx = cv.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, W, H);
-  const mL = 58, mR = 16, mT = 12, mB = 40;
-  const pts = allocPts;
-  const L = v => Math.log10(1 + v);
-  const maxV = Math.max(10, ...pts.map(p => p.o));
-  const d1 = L(maxV) * 1.04;
-  const X = v => mL + L(v) / d1 * (W - mL - mR);
-  const Y = v => mT + (1 - L(v) / d1) * (H - mT - mB);
-  const ticks = [0, 1, 10, 100, 1000, 10000, 100000].filter(v => L(v) <= d1);
-
-  ctx.font = '11px "Noto Sans TC", sans-serif';
-  ctx.strokeStyle = '#eef2f6'; ctx.fillStyle = '#94a3b8'; ctx.lineWidth = 1;
-  ticks.forEach(v => {
-    ctx.beginPath(); ctx.moveTo(mL, Y(v)); ctx.lineTo(W - mR, Y(v)); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(X(v), mT); ctx.lineTo(X(v), H - mB); ctx.stroke();
-    ctx.textAlign = 'right'; ctx.fillText(v.toLocaleString('zh-TW'), mL - 6, Y(v) + 4);
-    ctx.textAlign = 'center'; ctx.fillText(v.toLocaleString('zh-TW'), X(v), H - mB + 15);
-  });
-  ctx.fillStyle = '#475569'; ctx.font = '12px "Noto Sans TC", sans-serif';
-  ctx.textAlign = 'center'; ctx.fillText('開賣組數 →', (mL + W - mR) / 2, H - 6);
-  ctx.save(); ctx.translate(14, (mT + H - mB) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('售出量 →', 0, 0); ctx.restore();
-
-  // 參考線：售出 = 開賣 × 比例
-  const avgRate = pts.length ? pts.reduce((t, p) => t + p.rate, 0) / pts.length : 0;
-  const refLine = (ratio, color, dash, label, dy) => {
-    ctx.save(); ctx.strokeStyle = color; ctx.setLineDash(dash); ctx.lineWidth = 1.5; ctx.beginPath();
-    let first = true, lastX = 0, lastY = 0;
-    for (let i = 0; i <= 120; i++) {
-      const o = Math.pow(10, d1 * i / 120) - 1, s = o * ratio;
-      const x = X(o), y = Y(s);
-      if (first) { ctx.moveTo(x, y); first = false; } else ctx.lineTo(x, y);
-      if (i === 112) { lastX = x; lastY = y; }      // 標籤放在線的後段，避免被右上角切掉
-    }
-    ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = color; ctx.font = '11px "Noto Sans TC", sans-serif'; ctx.textAlign = 'right';
-    ctx.fillText(label, lastX - 4, lastY + dy);
-    ctx.restore();
-  };
-
-  // 點：灰色先畫，重點類別後畫在上層
-  const order = ['mid', 'low', 'restock', 'drop', 'out'];
-  const alpha = pts.length > 8000 ? .28 : pts.length > 2000 ? .4 : .6;
-  order.forEach(c => {
-    if (allocHide.has(c)) return;
-    ctx.fillStyle = ALLOC_CLASSES[c].color; ctx.globalAlpha = alpha;
-    pts.forEach(p => {
-      if (p.cls !== c) return;
-      p.x = X(p.o) + ((p.r.icode.charCodeAt(p.r.icode.length - 1) % 5) - 2) * 0.6;   // 微抖動，避免完全重疊
-      p.y = Y(p.s);
-      ctx.beginPath(); ctx.arc(p.x, p.y, 2.6, 0, Math.PI * 2); ctx.fill();
-    });
-  });
-  ctx.globalAlpha = 1;
-  refLine(1, '#dc2626', [], '賣光線（售出率 100%）', -8);
-  refLine(avgRate / 100, '#475569', [6, 4], `平均售出率 ${avgRate.toFixed(1)}%`, -8);
-  refLine(allocLow / 100, '#2563eb', [2, 3], `配過量門檻 ${allocLow}%`, 16);
-}
-
-function allocNearest(e) {
-  const cv = document.getElementById('allocCanvas');
-  const rect = cv.getBoundingClientRect();
-  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
-  let best = null, bd = 49;            // 7px 以內
-  allocPts.forEach(p => {
-    if (allocHide.has(p.cls) || p.x === undefined) return;
-    const d = (p.x - mx) ** 2 + (p.y - my) ** 2;
-    if (d < bd) { bd = d; best = p; }
-  });
-  return best;
-}
-
-function allocHover(e) {
-  const tip = document.getElementById('allocTip'), cv = document.getElementById('allocCanvas');
-  const p = allocNearest(e);
-  if (!p) { tip.style.display = 'none'; cv.style.cursor = 'default'; return; }
-  cv.style.cursor = 'pointer';
-  const r = p.r;
-  tip.innerHTML = `<b>${escHtml(r.name)}</b><br>${escHtml(r.brand)}・${r.date} ${r.slot}<br>開賣 ${p.o.toLocaleString('zh-TW')} 組 → 售出 ${p.s.toLocaleString('zh-TW')}（${p.rate.toFixed(1)}%）<br>$${escHtml(r.price)}・${escHtml(r.discount)}<br><span style="color:${ALLOC_CLASSES[p.cls].color === '#94a3b8' ? '#cbd5e1' : ALLOC_CLASSES[p.cls].color};filter:brightness(1.6)">${ALLOC_CLASSES[p.cls].label}</span><br><span style="opacity:.7">點一下看履歷</span>`;
-  const wrap = document.getElementById('allocWrap').getBoundingClientRect();
-  let left = e.clientX - wrap.left + 14, top = e.clientY - wrap.top + 14;
-  tip.style.display = 'block';
-  if (left + tip.offsetWidth > wrap.width) left = e.clientX - wrap.left - tip.offsetWidth - 14;
-  if (top + tip.offsetHeight > wrap.height) top = e.clientY - wrap.top - tip.offsetHeight - 14;
-  tip.style.left = left + 'px'; tip.style.top = top + 'px';
-}
-
-let allocResizeTimer = null;
-window.addEventListener('resize', () => {
-  clearTimeout(allocResizeTimer);
-  allocResizeTimer = setTimeout(() => { if (curMain === 'insight' && curSub.insight === 'alloc') drawAlloc(); }, 150);
-});
 
 // 任何畫面重繪後（含切換排序）自動補上公式說明
 new MutationObserver(() => decorateFormulas(document.getElementById('mainContent')))
   .observe(document.getElementById('mainContent'), { childList: true, subtree: true });
 
-const RENDERERS = { category: renderCategory, rank: renderRank, history: () => renderHistory(getFilteredData(true)), brand: renderBrand, slot: renderSlot, weekday: renderWeekday, price: renderPrice, heat: renderHeat, quad: renderQuad, alloc: renderAlloc };
+const RENDERERS = { category: renderCategory, rank: renderRank, history: () => renderHistory(getFilteredData(true)), brand: renderBrand, slot: renderSlot, weekday: renderWeekday, price: renderPrice, heat: renderHeat, quad: renderQuad, pricedisc: renderPriceDisc, pulse: renderPulse, rhythm: renderRhythm, repeat: renderRepeat, pareto: renderPareto };
 </script>
 </body>
 </html>
