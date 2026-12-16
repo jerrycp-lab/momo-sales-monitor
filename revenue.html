@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="auth.js"></script>
+<title>AI 程式作業，電商營收</title><meta name="robots" content="noindex, nofollow">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+/* revenue.html v1 — 電商平台月營收長期對照（momo 8454、PChome 8044） */
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=DM+Mono:wght@400;500&display=swap');
+:root {
+  --bg:#f0f4f8; --surface:#fff; --border:#e2e8f0; --border2:#cbd5e1;
+  --text:#1e293b; --text-mid:#475569; --text-dim:#94a3b8;
+  --blue:#2563eb; --green:#16a34a; --red:#dc2626;
+  --momo:#e84393; --pchome:#d9480f;
+  --purple:#7c3aed;
+  --radius:10px; --shadow:0 1px 3px rgba(0,0,0,.08);
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--bg);color:var(--text);font-family:'Noto Sans TC',sans-serif;font-size:13px;}
+.num{font-family:'DM Mono',monospace;font-variant-numeric:tabular-nums;}
+
+/* TOPBAR（與其他頁一致） */
+.topbar{background:#1a3a5c;color:#fff;padding:0 24px;min-height:52px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;}
+.topbar-logo{font-size:15px;font-weight:700;display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.topbar-logo .icon{width:32px;height:32px;border-radius:8px;background:var(--purple);display:flex;align-items:center;justify-content:center;font-size:16px;}
+.topbar-nav{display:flex;gap:6px;margin-left:18px;flex-wrap:wrap;}
+.topbar-nav a{color:rgba(255,255,255,.65);text-decoration:none;font-size:12px;padding:6px 12px;border-radius:7px;transition:all .15s;}
+.topbar-nav a:hover{background:rgba(255,255,255,.08);color:#fff;}
+.topbar-nav a.active{background:rgba(255,255,255,.14);color:#fff;font-weight:700;}
+.topbar-right{display:flex;align-items:center;gap:16px;font-size:12px;color:rgba(255,255,255,.6);}
+
+.content{padding:20px 24px;max-width:1400px;margin:0 auto;}
+.error-msg{background:#fee2e2;color:var(--red);border:1px solid #fecaca;border-radius:var(--radius);padding:12px 16px;margin-bottom:16px;}
+
+/* KPI */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:16px;}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;box-shadow:var(--shadow);}
+.kpi-head{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text-mid);font-weight:700;margin-bottom:6px;}
+.sw{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none;}
+.kpi-big{font-size:24px;font-weight:700;line-height:1.2;}
+.kpi-big small{font-size:13px;font-weight:500;color:var(--text-mid);margin-left:2px;}
+.kpi-sub{font-size:12px;color:var(--text-mid);margin-top:6px;line-height:1.7;}
+.up{color:var(--green);} .down{color:var(--red);}
+
+/* 控制列 */
+.query-bar{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 16px;margin-bottom:12px;display:flex;align-items:center;gap:16px;box-shadow:var(--shadow);flex-wrap:wrap;}
+.grp{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.q-label{font-size:12px;font-weight:700;color:var(--text-mid);white-space:nowrap;}
+.quick-btn{padding:5px 11px;border-radius:6px;font-size:12px;cursor:pointer;border:1px solid var(--border);background:transparent;font-family:inherit;color:var(--text-mid);transition:all .15s;font-weight:600;}
+.quick-btn:hover{border-color:var(--purple);color:var(--purple);}
+.quick-btn.active{background:var(--purple);color:#fff;border-color:var(--purple);}
+.quick-btn:disabled{opacity:.4;cursor:not-allowed;}
+.chk{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text);cursor:pointer;white-space:nowrap;font-weight:600;}
+.chk input{accent-color:var(--purple);}
+
+/* 卡片 */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px 18px;margin-bottom:16px;}
+.card-title{font-size:15px;font-weight:700;margin-bottom:2px;}
+.card-desc{font-size:12px;color:var(--text-mid);margin-bottom:10px;line-height:1.6;}
+.chart-box{position:relative;height:380px;}
+.chart-box.short{height:240px;}
+
+/* 表格 */
+.tbl-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:12.5px;}
+th{background:#f8fafc;color:var(--text-mid);font-weight:700;text-align:right;padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap;position:sticky;top:0;}
+th:first-child,td:first-child{text-align:left;}
+td{padding:7px 10px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap;}
+tr.pre td{color:var(--text-dim);}
+.tbl-tools{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap;}
+.note{font-size:12px;color:var(--text-mid);line-height:1.8;}
+.note li{margin-left:18px;}
+
+@media (max-width:700px){
+  .content{padding:12px 16px;}
+  .topbar{padding:8px 16px;}
+  .topbar-nav{margin-left:0;}
+  .chart-box{height:300px;}
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-logo">
+    <div class="icon">📈</div>
+    AI 程式作業，電商營收
+    <div class="topbar-nav">
+      <a href="dashboard.html">即時監控</a>
+      <a href="analysis.html">交叉分析</a>
+      <a href="compare.html">通路對照</a>
+      <a href="revenue.html" class="active">電商營收</a>
+      <a href="watch.html">特賣追蹤</a>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <span id="lastUpdate">載入中...</span>
+  </div>
+</div>
+
+<div class="content">
+  <div id="errorMsg" class="error-msg" style="display:none"></div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="query-bar">
+    <div class="grp"><span class="q-label">指標</span>
+      <button class="quick-btn active" data-metric="month">單月營收</button>
+      <button class="quick-btn" data-metric="ttm">近12個月合計</button>
+      <button class="quick-btn" data-metric="yoy">年增率</button>
+      <button class="quick-btn" data-metric="year">年度合計</button>
+    </div>
+    <div class="grp"><span class="q-label">對齊</span>
+      <button class="quick-btn active" data-align="date">依日期</button>
+      <button class="quick-btn" data-align="age">上市後第 N 年</button>
+    </div>
+    <div class="grp" id="rangeGrp"><span class="q-label">期間</span>
+      <button class="quick-btn active" data-range="all">全部</button>
+      <button class="quick-btn" data-range="10">近10年</button>
+      <button class="quick-btn" data-range="5">近5年</button>
+      <button class="quick-btn" data-range="3">近3年</button>
+    </div>
+    <div class="grp" id="coGrp"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title" id="mainTitle"></div>
+    <div class="card-desc" id="mainDesc"></div>
+    <div class="chart-box"><canvas id="mainChart" aria-label="月營收趨勢圖"></canvas></div>
+  </div>
+
+  <div class="card" id="ratioCard">
+    <div class="card-title">momo 的規模是 PChome 的幾倍？</div>
+    <div class="card-desc">以近 12 個月營收合計相除，可以抵銷雙 11、農曆年等季節起伏；滑鼠移到線上可同時看到單月倍數。</div>
+    <div class="chart-box short"><canvas id="ratioChart" aria-label="momo 除以 PChome 倍數"></canvas></div>
+  </div>
+
+  <div class="card">
+    <div class="tbl-tools">
+      <div>
+        <div class="card-title">年度營收對照</div>
+        <div class="card-desc" style="margin-bottom:0">今年未滿 12 個月時，年增率與去年同期（相同月份）比較。淡色列為上市（櫃）前的年度。</div>
+      </div>
+      <button class="quick-btn" id="dlBtn">⬇ 下載每月明細 CSV</button>
+    </div>
+    <div class="tbl-wrap"><table id="yearTable"></table></div>
+  </div>
+
+  <div class="card note">
+    <b>資料說明</b>
+    <ul>
+      <li>資料來源：上市櫃公司依規定公告的每月合併營收（經 FinMind 整理，官方證交所／櫃買中心 OpenAPI 備援），每月 10 日前公告。</li>
+      <li>口徑為<b>合併營收</b>：momo 含電視購物等非網購業務；PChome 含金融科技、市集等子公司，兩者都不等於純網購營收。</li>
+      <li>momo 的 mo店+（第三方賣家）只認列抽成，營收會低於實際交易額（GMV）。</li>
+      <li>上市（櫃）日期：momo 2014/12/19 上市；PChome 2005/01/24 上櫃。之前的月份為公開發行或興櫃期間資料，圖上以虛線、淡色表示。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+// ── 設定 ──
+const GITHUB_USER = 'jerrycp-lab';
+const GITHUB_REPO = 'momo-sales-monitor';
+const RAW = `https://raw.githubusercontent.com/${GITHUB_USER}/${GITHUB_REPO}/main/snapshots/`;
+const DATA_BASE = (location.protocol === 'file:' || /^(localhost|127\.)/.test(location.hostname)) ? 'snapshots/' : RAW;
+
+// 公司：代號 → 名稱、顏色、上市（櫃）月份（依序固定，顏色跟著公司不跟著排名）
+const COS = [
+  { id: '8454', short: 'momo',   name: 'momo 富邦媒', color: '#e84393', listed: '2014-12', listedText: '2014/12/19 上市' },
+  { id: '8044', short: 'PChome', name: 'PChome 網家', color: '#d9480f', listed: '2005-01', listedText: '2005/01/24 上櫃' },
+];
+const RATIO_A = '8454', RATIO_B = '8044';
+
+const state = { metric: 'month', align: 'date', range: 'all', show: new Set(COS.map(c => c.id)) };
+let REV = {};          // REV[id][ym] = 營收（元）
+let ALL_YM = [];       // 全部月份（排序）
+let charts = {};
+
+// ── 小工具 ──
+const yi = v => v / 1e8;                                   // 元 → 億
+const fmtYi = (v, d = 1) => v == null ? '–' : yi(v).toLocaleString('zh-TW', { minimumFractionDigits: d, maximumFractionDigits: d });
+const fmtPct = v => v == null || !isFinite(v) ? '–' : (v > 0 ? '+' : '') + v.toFixed(1) + '%';
+const pctCls = v => v == null || !isFinite(v) ? '' : v >= 0 ? 'up' : 'down';
+const fmtX = v => v == null || !isFinite(v) ? '–' : v.toFixed(2) + ' 倍';
+function ymAdd(ym, n) { let [y, m] = ym.split('-').map(Number); m += n; while (m <= 0) { m += 12; y--; } while (m > 12) { m -= 12; y++; } return `${y}-${String(m).padStart(2, '0')}`; }
+function ymDiff(a, b) { const [ya, ma] = a.split('-').map(Number), [yb, mb] = b.split('-').map(Number); return (ya - yb) * 12 + (ma - mb); }
+const co = id => COS.find(c => c.id === id);
+const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+
+function parseCSV(text) {
+  const lines = text.replace(/^﻿/, '').trim().split(/\r?\n/);
+  const head = lines.shift().split(',');
+  return lines.map(l => { const v = l.split(','); const o = {}; head.forEach((h, i) => o[h] = v[i]); return o; });
+}
+
+// 指標計算
+function monthVal(id, ym) { const v = REV[id]?.[ym]; return v == null ? null : v; }
+function ttmVal(id, ym) { let s = 0; for (let i = 0; i < 12; i++) { const v = monthVal(id, ymAdd(ym, -i)); if (v == null) return null; s += v; } return s; }
+function yoyVal(id, ym) { const a = monthVal(id, ym), b = monthVal(id, ymAdd(ym, -12)); return a == null || !b ? null : (a / b - 1) * 100; }
+function lastYm(id) { const ks = Object.keys(REV[id] || {}).sort(); return ks[ks.length - 1]; }
+function firstYm(id) { const ks = Object.keys(REV[id] || {}).sort(); return ks[0]; }
+
+// ── 載入 ──
+async function load() {
+  try {
+    const res = await fetch(DATA_BASE + 'ecom_revenue.csv?t=' + Date.now());
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const rows = parseCSV(await res.text());
+    let updated = '';
+    rows.forEach(r => {
+      if (!co(r.stock_id)) return;
+      (REV[r.stock_id] ||= {})[r.ym] = Number(r.revenue);
+      if (r.updated > updated) updated = r.updated;
+    });
+    if (!Object.keys(REV).length) throw new Error('資料檔沒有內容');
+    ALL_YM = [...new Set(Object.values(REV).flatMap(o => Object.keys(o)))].sort();
+    document.getElementById('lastUpdate').textContent = '資料更新：' + (updated || '–');
+    buildCoToggles(); renderKpis(); render();
+  } catch (e) {
+    const box = document.getElementById('errorMsg');
+    box.style.display = '';
+    box.textContent = '無法載入營收資料（snapshots/ecom_revenue.csv）：' + e.message + '。若剛部署，請先在 VM 執行回補。';
+    document.getElementById('lastUpdate').textContent = '載入失敗';
+  }
+}
+
+// ── KPI ──
+function renderKpis() {
+  const html = [];
+  const latest = {};
+  COS.forEach(c => {
+    const ym = lastYm(c.id); if (!ym) return;
+    latest[c.id] = ym;
+    const v = monthVal(c.id, ym), mom = monthVal(c.id, ymAdd(ym, -1));
+    const y = ym.slice(0, 4), mth = Number(ym.slice(5));
+    let ytd = 0, ytdPrev = 0, okPrev = true;
+    for (let m = 1; m <= mth; m++) {
+      const k = `${y}-${String(m).padStart(2, '0')}`;
+      ytd += monthVal(c.id, k) || 0;
+      const p = monthVal(c.id, `${y - 1}-${String(m).padStart(2, '0')}`); if (p == null) okPrev = false; else ytdPrev += p;
+    }
+    const yoy = yoyVal(c.id, ym), momPct = mom ? (v / mom - 1) * 100 : null, ytdPct = okPrev && ytdPrev ? (ytd / ytdPrev - 1) * 100 : null;
+    html.push(`<div class="kpi">
+      <div class="kpi-head"><span class="sw" style="background:${c.color}"></span>${c.name}｜${y}/${mth} 月</div>
+      <div class="kpi-big num">${fmtYi(v)}<small>億</small></div>
+      <div class="kpi-sub">年增 <b class="num ${pctCls(yoy)}">${fmtPct(yoy)}</b>　月增 <b class="num ${pctCls(momPct)}">${fmtPct(momPct)}</b><br>
+      ${y} 年 1–${mth} 月累計 <b class="num">${fmtYi(ytd)}</b> 億（<span class="num ${pctCls(ytdPct)}">${fmtPct(ytdPct)}</span>）</div>
+    </div>`);
+  });
+  const ymA = latest[RATIO_A], ymB = latest[RATIO_B];
+  if (ymA && ymB) {
+    const ym = ymA < ymB ? ymA : ymB;
+    const r1 = monthVal(RATIO_A, ym) / monthVal(RATIO_B, ym);
+    const t1 = ttmVal(RATIO_A, ym) / ttmVal(RATIO_B, ym);
+    const t0 = ttmVal(RATIO_A, ymAdd(ym, -12)) / ttmVal(RATIO_B, ymAdd(ym, -12));
+    html.push(`<div class="kpi">
+      <div class="kpi-head">momo ÷ PChome｜${ym.replace('-', '/')}</div>
+      <div class="kpi-big num">${isFinite(r1) ? r1.toFixed(2) : '–'}<small>倍（單月）</small></div>
+      <div class="kpi-sub">近 12 個月合計 <b class="num">${fmtX(t1)}</b><br>一年前 <span class="num">${fmtX(t0)}</span></div>
+    </div>`);
+  }
+  document.getElementById('kpis').innerHTML = html.join('');
+}
+
+// ── 公司勾選（兼圖例） ──
+function buildCoToggles() {
+  document.getElementById('coGrp').innerHTML = '<span class="q-label">公司</span>' + COS.map(c =>
+    `<label class="chk"><input type="checkbox" data-co="${c.id}" checked><span class="sw" style="background:${c.color}"></span>${c.short}</label>`).join('');
+  document.querySelectorAll('[data-co]').forEach(el => el.onchange = () => {
+    el.checked ? state.show.add(el.dataset.co) : state.show.delete(el.dataset.co); render();
+  });
+}
+
+// ── 圖表外掛：上市日虛線、線尾名稱 ──
+const listingLines = {
+  id: 'listingLines',
+  afterDatasetsDraw(chart, _a, opts) {
+    if (!opts || !opts.items) return;
+    const { ctx, chartArea: a, scales: { x } } = chart;
+    opts.items.forEach((it, i) => {
+      const px = x.getPixelForValue(it.index);
+      if (px < a.left || px > a.right) return;
+      ctx.save();
+      ctx.strokeStyle = '#94a3b8'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(px, a.top); ctx.lineTo(px, a.bottom); ctx.stroke();
+      ctx.setLineDash([]); ctx.fillStyle = '#475569'; ctx.font = '11px "Noto Sans TC", sans-serif';
+      const label = it.text, w = ctx.measureText(label).width;
+      const tx = px + 4 + w > a.right ? px - 4 - w : px + 4;
+      ctx.fillText(label, tx, a.top + 12 + i * 14);
+      ctx.restore();
+    });
+  }
+};
+const endLabels = {
+  id: 'endLabels',
+  afterDatasetsDraw(chart, _a, opts) {
+    if (!opts || !opts.on) return;
+    const { ctx, chartArea: a } = chart;
+    const pts = [];
+    chart.data.datasets.forEach((ds, di) => {
+      if (!ds.endLabel) return;
+      const meta = chart.getDatasetMeta(di); if (meta.hidden) return;
+      for (let i = meta.data.length - 1; i >= 0; i--) {
+        if (ds.data[i] != null && !meta.data[i].skip) { pts.push({ y: meta.data[i].y, x: meta.data[i].x, ds }); break; }
+      }
+    });
+    pts.sort((p, q) => p.y - q.y);
+    for (let i = 1; i < pts.length; i++) if (pts[i].y - pts[i - 1].y < 14) pts[i].y = pts[i - 1].y + 14;
+    ctx.save(); ctx.font = '600 11px "Noto Sans TC", sans-serif'; ctx.fillStyle = '#1e293b'; ctx.textBaseline = 'middle';
+    pts.forEach(p => ctx.fillText(p.ds.endLabel, Math.min(p.x + 6, a.right + 6), p.y));
+    ctx.restore();
+  }
+};
+Chart.register(listingLines, endLabels);
+Chart.defaults.font.family = "'Noto Sans TC', sans-serif";
+Chart.defaults.color = '#475569';
+
+// ── 主圖 ──
+const METRIC = {
+  month: { title: '每月營收', unit: '億元', desc: '每月合併營收。12 月與 11 月通常是全年高峰（雙 11、雙 12），2 月受農曆年影響偏低。' },
+  ttm:   { title: '近 12 個月營收合計', unit: '億元', desc: '每個月往回加總 12 個月，等於「滾動年營收」，看長期趨勢最清楚，不受季節起伏影響。' },
+  yoy:   { title: '月營收年增率', unit: '%', desc: '和去年同月比較的成長率；0% 以上代表成長。' },
+  year:  { title: '年度營收合計', unit: '億元', desc: '各年度 1–12 月合計；今年未滿 12 個月以淡色表示。' },
+};
+
+function visibleCos() { return COS.filter(c => state.show.has(c.id) && REV[c.id]); }
+
+function dateRangeYms() {
+  let yms = ALL_YM;
+  if (state.range !== 'all') {
+    const last = ALL_YM[ALL_YM.length - 1];
+    const from = ymAdd(last, -Number(state.range) * 12 + 1);
+    yms = ALL_YM.filter(ym => ym >= from);
+  }
+  return yms;
+}
+
+function render() {
+  const m = METRIC[state.metric];
+  document.getElementById('mainTitle').textContent = m.title + (state.align === 'age' ? '｜依上市（櫃）後第 N 年對齊' : '');
+  document.getElementById('mainDesc').textContent = m.desc + (state.align === 'age' ? ' 橫軸從各家上市（櫃）當月起算，比較兩家掛牌後同一階段的規模與成長。' : '');
+  document.querySelectorAll('[data-range]').forEach(b => b.disabled = state.align === 'age');
+  if (state.metric === 'year') renderYearChart(); else renderLineChart();
+  renderRatio(); renderYearTable();
+}
+
+function valFn() { return state.metric === 'ttm' ? ttmVal : state.metric === 'yoy' ? yoyVal : monthVal; }
+const toPlot = v => v == null ? null : state.metric === 'yoy' ? v : yi(v);
+
+function renderLineChart() {
+  const f = valFn(), cos = visibleCos();
+  let labels, datasets, listing = [];
+  if (state.align === 'date') {
+    const yms = dateRangeYms();
+    labels = yms;
+    datasets = cos.map(c => ({
+      label: c.short, endLabel: c.short, borderColor: c.color, backgroundColor: c.color,
+      data: yms.map(ym => toPlot(f(c.id, ym))), _yms: yms, _id: c.id,
+      segment: { borderDash: ctx => yms[ctx.p1DataIndex] <= c.listed ? [4, 4] : undefined,
+                 borderColor: ctx => yms[ctx.p1DataIndex] <= c.listed ? hexA(c.color, .45) : c.color },
+    }));
+    cos.forEach(c => { const i = yms.indexOf(c.listed); if (i >= 0) listing.push({ index: i, text: `${c.short} ${c.listedText}` }); });
+  } else {
+    const maxAge = Math.max(0, ...cos.map(c => ymDiff(lastYm(c.id), c.listed)));
+    labels = Array.from({ length: maxAge + 1 }, (_, k) => k);
+    datasets = cos.map(c => {
+      const yms = labels.map(k => ymAdd(c.listed, k));
+      return { label: c.short, endLabel: c.short, borderColor: c.color, backgroundColor: c.color,
+               data: yms.map(ym => toPlot(f(c.id, ym))), _yms: yms, _id: c.id };
+    });
+  }
+  datasets.forEach(d => Object.assign(d, { borderWidth: 2, pointRadius: 0, pointHoverRadius: 5, pointHitRadius: 8, spanGaps: false, tension: 0.15 }));
+
+  const xTick = (v, i) => {
+    if (state.align === 'age') return labels[i] % 12 === 0 ? `第${labels[i] / 12 + 1}年` : '';
+    const ym = labels[i], span = labels.length;
+    if (!ym.endsWith('-01')) return '';
+    const y = Number(ym.slice(0, 4));
+    return span > 150 && y % 2 ? '' : String(y);
+  };
+  draw('mainChart', {
+    type: 'line',
+    data: { labels, datasets },
+    options: baseOptions({
+      xTick, yUnit: METRIC[state.metric].unit, zeroLine: state.metric === 'yoy',
+      listing, endLabels: true,
+      title: items => {
+        const i = items[0].dataIndex;
+        return state.align === 'age' ? `上市後第 ${labels[i] + 1} 個月` : labels[i].replace('-', ' 年 ') + ' 月';
+      },
+      label: it => {
+        const ds = it.dataset, ym = ds._yms[it.dataIndex];
+        const v = it.parsed.y;
+        const pre = ym < co(ds._id).listed ? '（上市前）' : '';
+        const when = state.align === 'age' ? `（${ym.replace('-', '/')}）` : '';
+        return state.metric === 'yoy' ? `${ds.label}${when}：${fmtPct(v)}${pre}` : `${ds.label}${when}：${v.toFixed(1)} 億${pre}`;
+      },
+    }),
+  });
+}
+
+function yearBuckets(c) {
+  // 回傳 [{key, label, sum, months, pre}]
+  const out = new Map();
+  Object.keys(REV[c.id]).sort().forEach(ym => {
+    let key, label;
+    if (state.align === 'age') {
+      const k = ymDiff(ym, c.listed); if (k < 0) return;
+      key = Math.floor(k / 12); label = `第${key + 1}年`;
+    } else { key = Number(ym.slice(0, 4)); label = String(key); }
+    const b = out.get(key) || { key, label, sum: 0, months: 0, pre: state.align === 'date' && ym < c.listed, last: ym };
+    b.sum += REV[c.id][ym]; b.months++; b.last = ym; out.set(key, b);
+  });
+  return out;
+}
+
+function renderYearChart() {
+  const cos = visibleCos();
+  const bk = Object.fromEntries(cos.map(c => [c.id, yearBuckets(c)]));
+  let keys = [...new Set(cos.flatMap(c => [...bk[c.id].keys()]))].sort((a, b) => a - b);
+  if (state.align === 'date' && state.range !== 'all') keys = keys.slice(-Number(state.range));
+  const labels = keys.map(k => state.align === 'age' ? `第${k + 1}年` : String(k));
+  const datasets = cos.map(c => ({
+    label: c.short, _id: c.id,
+    data: keys.map(k => bk[c.id].get(k) ? yi(bk[c.id].get(k).sum) : null),
+    _b: keys.map(k => bk[c.id].get(k) || null),
+    backgroundColor: keys.map(k => { const b = bk[c.id].get(k); return !b ? c.color : (b.months < 12 || b.pre) ? hexA(c.color, .4) : c.color; }),
+    borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: 'bottom',
+    borderColor: '#fff', borderWidth: { left: 1, right: 1 }, maxBarThickness: 28,
+  }));
+  draw('mainChart', {
+    type: 'bar',
+    data: { labels, datasets },
+    options: baseOptions({
+      xTick: (v, i) => labels[i], yUnit: '億元', bar: true,
+      title: items => labels[items[0].dataIndex],
+      label: it => {
+        const b = it.dataset._b[it.dataIndex]; if (!b) return null;
+        const note = b.months < 12 ? `（${b.months} 個月）` : '';
+        const pre = b.pre ? '（含上市前）' : '';
+        return `${it.dataset.label}：${it.parsed.y.toFixed(1)} 億${note}${pre}`;
+      },
+    }),
+  });
+}
+
+function renderRatio() {
+  const card = document.getElementById('ratioCard');
+  if (state.align === 'age') { card.style.display = 'none'; return; }
+  card.style.display = '';
+  const yms = dateRangeYms();
+  const ttmR = yms.map(ym => { const a = ttmVal(RATIO_A, ym), b = ttmVal(RATIO_B, ym); return a && b ? a / b : null; });
+  const monR = yms.map(ym => { const a = monthVal(RATIO_A, ym), b = monthVal(RATIO_B, ym); return a && b ? a / b : null; });
+  const first = ttmR.findIndex(v => v != null);
+  const labels = first > 0 ? yms.slice(first) : yms;
+  const data = first > 0 ? ttmR.slice(first) : ttmR, mon = first > 0 ? monR.slice(first) : monR;
+  draw('ratioChart', {
+    type: 'line',
+    data: { labels, datasets: [{ label: '近12個月倍數', data, _mon: mon, borderColor: '#7c3aed', backgroundColor: '#7c3aed',
+      borderWidth: 2, pointRadius: 0, pointHoverRadius: 5, pointHitRadius: 8, tension: 0.15 }] },
+    options: baseOptions({
+      xTick: (v, i) => labels[i].endsWith('-01') && (labels.length < 150 || Number(labels[i].slice(0, 4)) % 2 === 0) ? labels[i].slice(0, 4) : '',
+      yUnit: '倍', oneLine: true, refLine: 1,
+      title: items => labels[items[0].dataIndex].replace('-', ' 年 ') + ' 月',
+      label: it => [`近 12 個月：${fmtX(it.parsed.y)}`, `單月：${fmtX(it.dataset._mon[it.dataIndex])}`],
+    }),
+  });
+}
+
+function baseOptions(o) {
+  return {
+    responsive: true, maintainAspectRatio: false, animation: false,
+    interaction: { mode: 'index', intersect: false },
+    layout: { padding: { right: o.endLabels ? 56 : 8 } },
+    plugins: {
+      legend: { display: false },
+      listingLines: { items: o.listing || [] },
+      endLabels: { on: !!o.endLabels },
+      tooltip: {
+        backgroundColor: '#1e293b', padding: 10, titleFont: { weight: '700' }, bodySpacing: 4,
+        usePointStyle: true, boxWidth: 8, boxHeight: 8,
+        callbacks: { title: o.title, label: o.label,
+          labelColor: it => ({ borderColor: co(it.dataset._id)?.color || '#7c3aed', backgroundColor: co(it.dataset._id)?.color || '#7c3aed' }) },
+      },
+    },
+    scales: {
+      x: { grid: { display: false }, border: { color: '#cbd5e1' },
+           ticks: { autoSkip: !!o.bar, maxRotation: 0, callback: o.xTick, font: { size: 11 } } },
+      y: { beginAtZero: !o.zeroLine && !o.oneLine,
+           grid: { color: ctx => (o.zeroLine && ctx.tick.value === 0) || (o.refLine && ctx.tick.value === o.refLine) ? '#94a3b8' : '#eef2f6' },
+           border: { display: false },
+           title: { display: true, text: o.yUnit, font: { size: 11 } },
+           ticks: { font: { size: 11 }, callback: v => o.yUnit === '%' ? v + '%' : o.yUnit === '倍' ? v.toFixed(1) : v.toLocaleString('zh-TW') } },
+    },
+  };
+}
+
+function draw(id, cfg) {
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(document.getElementById(id), cfg);
+}
+
+// ── 年度表 ──
+function renderYearTable() {
+  const cos = COS.filter(c => REV[c.id]);
+  const years = [...new Set(ALL_YM.map(ym => Number(ym.slice(0, 4))))].sort((a, b) => b - a);
+  const lastAll = ALL_YM[ALL_YM.length - 1];
+  const head = `<tr><th>年度</th>${cos.map(c => `<th><span class="sw" style="background:${c.color}"></span> ${c.short}（億）</th><th>年增</th>`).join('')}<th>momo ÷ PChome</th></tr>`;
+  const sumYear = (id, y, upto) => { let s = 0, n = 0; for (let m = 1; m <= upto; m++) { const v = monthVal(id, `${y}-${String(m).padStart(2, '0')}`); if (v != null) { s += v; n++; } } return { s, n }; };
+  const body = years.map(y => {
+    const upto = y === Number(lastAll.slice(0, 4)) ? Number(lastAll.slice(5)) : 12;
+    let pre = true;
+    const cells = cos.map(c => {
+      const cur = sumYear(c.id, y, upto), prev = sumYear(c.id, y - 1, upto);
+      if (!(y < Number(c.listed.slice(0, 4)))) pre = false;
+      if (!cur.n) return '<td>–</td><td>–</td>';
+      const g = prev.n === cur.n && prev.s ? (cur.s / prev.s - 1) * 100 : null;
+      const partial = cur.n < 12 ? `<span style="color:var(--text-dim)">（${cur.n}個月）</span> ` : '';
+      return `<td class="num">${partial}${fmtYi(cur.s)}</td><td class="num ${pctCls(g)}">${fmtPct(g)}</td>`;
+    }).join('');
+    const a = sumYear(RATIO_A, y, upto), b = sumYear(RATIO_B, y, upto);
+    const r = a.n && b.n && a.n === b.n ? a.s / b.s : null;
+    const label = upto < 12 ? `${y}（1–${upto}月）` : y;
+    return `<tr class="${pre ? 'pre' : ''}"><td class="num">${label}</td>${cells}<td class="num">${fmtX(r)}</td></tr>`;
+  }).join('');
+  document.getElementById('yearTable').innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`;
+}
+
+document.getElementById('dlBtn').onclick = () => {
+  const lines = ['年月,' + COS.map(c => `${c.short}營收(元),${c.short}年增率(%)`).join(',')];
+  ALL_YM.forEach(ym => lines.push(ym + ',' + COS.map(c => { const v = monthVal(c.id, ym), g = yoyVal(c.id, ym); return `${v ?? ''},${g == null ? '' : g.toFixed(2)}`; }).join(',')));
+  const blob = new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ecom_revenue.csv'; a.click();
+};
+
+// ── 控制列 ──
+function bindGroup(attr, key) {
+  document.querySelectorAll(`[data-${attr}]`).forEach(b => b.onclick = () => {
+    if (b.disabled) return;
+    document.querySelectorAll(`[data-${attr}]`).forEach(x => x.classList.toggle('active', x === b));
+    state[key] = b.dataset[attr]; render();
+  });
+}
+bindGroup('metric', 'metric'); bindGroup('align', 'align'); bindGroup('range', 'range');
+
+load();
+</script>
+</body>
+</html>
