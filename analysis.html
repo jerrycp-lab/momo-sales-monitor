@@ -1038,18 +1038,54 @@ function selectBrandSort(key) {
   renderBrand(getFilteredData());
 }
 
+// 2026-12-16：品牌查詢（不分大小寫；空格分開的詞要全部出現，例如「石頭 科技」）
+// 查詢框只建立一次、打字時不重繪，避免打斷注音輸入
+let brandSearchText = '';
+function onBrandSearchInput(val) { brandSearchText = val; renderBrand(getFilteredData()); }
+function clearBrandSearch() {
+  brandSearchText = '';
+  const el = document.getElementById('brandSearchInput');
+  if (el) { el.value = ''; el.focus(); }
+  renderBrand(getFilteredData());
+}
+
 function renderBrand(data) {
+  const panel = document.getElementById('view-brand');
+  if (!document.getElementById('brandSearchInput')) {
+    panel.innerHTML = `
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><div class="card-dot" style="background:var(--purple)"></div>品牌排行榜</div>
+        <div id="brandSortBtns" style="display:flex;gap:5px;flex-wrap:wrap"></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--border)">
+        <input type="text" id="brandSearchInput" class="search-box" placeholder="🔍 輸入品牌名稱查詢（例如：石頭、dyson）" oninput="onBrandSearchInput(this.value)">
+        <span id="brandSearchInfo" style="font-size:12px;color:var(--text-mid)"></span>
+      </div>
+      <div id="brandTableArea"></div>
+    </div>`;
+    document.getElementById('brandSearchInput').value = brandSearchText;
+  }
+
   const keyFn = r => r.brand || '（無品牌）';
   const summary = aggregateByKey(data, keyFn);
-  const sorted = [...summary].sort((a, b) => b[brandSortKey] - a[brandSortKey]);
-  const sortBtns = BRAND_SORT_OPTIONS.map(o =>
-    `<button class="quick-btn ${o.key === brandSortKey ? 'active' : ''}" onclick="selectBrandSort('${o.key}')">${o.label}</button>`
-  ).join('');
+  const sorted = [...summary].sort((a, b) => b[brandSortKey] - a[brandSortKey])
+    .map((s, i) => ({ ...s, rank: i + 1 }));          // 名次以全部品牌計算，查詢時仍顯示原名次
+  const words = brandSearchText.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = words.length ? sorted.filter(s => words.every(w => String(s.key).toLowerCase().includes(w))) : sorted;
+  // 只找到一個品牌時自動展開商品
+  if (words.length && shown.length === 1 && !isDimOpen('brand', shown[0].key)) dimExpanded.add('brand||' + shown[0].key);
 
-  const rows = sorted.slice(0, 100).map((s, i) => `
+  document.getElementById('brandSortBtns').innerHTML = BRAND_SORT_OPTIONS.map(o =>
+    `<button class="quick-btn ${o.key === brandSortKey ? 'active' : ''}" onclick="selectBrandSort('${o.key}')">${o.label}</button>`).join('');
+  document.getElementById('brandSearchInfo').innerHTML = words.length
+    ? `找到 <b style="color:var(--purple)">${shown.length}</b> 個品牌（共 ${sorted.length} 個）・# 為全部品牌中的名次 <button class="quick-btn" style="margin-left:6px" onclick="clearBrandSearch()">清除</button>`
+    : `<span style="color:var(--text-dim)">共 ${sorted.length} 個品牌</span>`;
+
+  const rows = shown.slice(0, 100).map(s => `
     <tr>
-      <td style="color:var(--text-dim);font-family:'DM Mono',monospace;font-size:11px;white-space:nowrap">${dimArrow('brand', s.key)}${i + 1}</td>
-      <td class="prod-name" style="cursor:pointer" title="點擊展開／收合商品" onclick="toggleDimExpand('brand', this.dataset.k)" data-k="${escHtml(s.key)}">${escHtml(s.key)}</td>
+      <td style="color:var(--text-dim);font-family:'DM Mono',monospace;font-size:11px;white-space:nowrap">${dimArrow('brand', s.key)}${s.rank}</td>
+      <td class="prod-name" style="cursor:pointer" title="點擊展開／收合商品" onclick="toggleDimExpand('brand', this.dataset.k)" data-k="${escHtml(s.key)}">${hlBrand(escHtml(s.key), words)}</td>
       <td class="qty">${s.productCount}</td>
       <td class="qty">${s.listings}</td>
       <td class="qty" style="color:var(--blue);font-weight:700">${s.totalSold}</td>
@@ -1059,19 +1095,23 @@ function renderBrand(data) {
     </tr>${dimDetailRow('brand', s.key, data.filter(r => keyFn(r) === s.key), brandSortKey, 8)}
   `).join('');
 
-  document.getElementById('view-brand').innerHTML = `
-    <div class="card">
-      <div class="card-header">
-        <div class="card-title"><div class="card-dot" style="background:var(--purple)"></div>品牌排行榜</div>
-        <div style="display:flex;gap:5px;flex-wrap:wrap">${sortBtns}</div>
-      </div>
+  document.getElementById('brandTableArea').innerHTML = `
       <div style="overflow-x:auto"><table>
         <thead><tr><th>#</th><th>品牌</th><th>商品種數</th><th>上架次數</th><th>總銷售量</th><th>平均售出率</th><th>售完次數</th><th>期間營收</th></tr></thead>
-        <tbody>${rows || '<tr><td colspan="8" style="text-align:center;color:var(--text-dim);padding:30px">此期間無資料</td></tr>'}</tbody>
+        <tbody>${rows || `<tr><td colspan="8" style="text-align:center;color:var(--text-dim);padding:30px">${words.length ? '此期間沒有符合「' + escHtml(brandSearchText.trim()) + '」的品牌' : '此期間無資料'}</td></tr>`}</tbody>
       </table></div>
-      ${sorted.length > 100 ? `<div style="padding:10px 16px;font-size:11px;color:var(--text-dim)">僅顯示前100個品牌（共${sorted.length}個）</div>` : ''}
-    </div>
-  `;
+      ${shown.length > 100 ? `<div style="padding:10px 16px;font-size:11px;color:var(--text-dim)">僅顯示前100個品牌（共${shown.length}個${words.length ? '符合' : ''}），可輸入品牌名稱查詢</div>` : ''}`;
+}
+
+// 查詢字詞以紫色粗體標示
+function hlBrand(html, words) {
+  if (!words.length) return html;
+  let out = html;
+  words.forEach(w => {
+    const esc = escHtml(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp('(' + esc + ')(?![^<]*>)', 'gi'), '<mark style="background:var(--purple-lt);color:var(--purple);font-weight:700;padding:0 1px">$1</mark>');
+  });
+  return out;
 }
 
 // ── 檔期整體表現比較 ──
