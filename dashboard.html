@@ -368,7 +368,6 @@ async function loadData() {
 // restock      ：結束前庫存 > 中段庫存 → 可能有加量操作，售出（= 開檔 − 結束前）預估偏低
 // openSuspect  ：2026/11/01 前的舊資料，開檔是「提前抓」、數字與同商品前一檔的結束前完全相同（共用庫存口徑），
 //                但中段已掉到開檔的 20% 以下（例：魚油 4476 → 290）。可信度低，預設不計入統計（可取消勾選）
-// openSwitched ：（舊）開檔後驟降改用開檔後數字、qty_pre 存預抓數字；2026/11/24 起已轉成 openDrop
 // openDrop     ：開檔後 3 分鐘庫存比開賣前預抓少一半以上（qty_post）。可能是開賣即被秒殺，售出仍以開賣前數字計算，只做提醒
 const OPEN_FIX_FROM = '2026/11/03';   // 此日起使用新版抓取程式（momo_scraper v11），之後不再用 openSuspect 規則
 const SLOT_SEQ = ['00:00','07:00','11:00','14:00','18:00','22:00'];
@@ -377,13 +376,12 @@ function flagRows(rows) {
   const byKey = {};
   rows.forEach(r => { (byKey[r.date + '|' + r.icode] = byKey[r.date + '|' + r.icode] || {})[r.slot] = r; });
   rows.forEach(r => {
-    r.restock = false; r.openSuspect = false; r.openSwitched = false; r.openDrop = false;
+    r.restock = false; r.openSuspect = false; r.openDrop = false;
     if (r.est) return;   // 千位數推估／存疑列已另外以紅字處理
-    const o = num(r.qty_open), m = num(r.mid_qty), c = num(r.qty_close), p = num(r.qty_pre);
+    const o = num(r.qty_open), m = num(r.mid_qty), c = num(r.qty_close);
     // 2026/10/07 11:00 檔（含）以前的舊版程式會把千位數漏讀成個位數（中段 1～9），這種不當作加量
     const oldParser = r.date < '2026/10/07' || (r.date === '2026/10/07' && r.slot <= '11:00');
     if (m !== null && c !== null && c > m && !(oldParser && m <= 9)) r.restock = true;
-    if (p !== null && o !== null && p > o) r.openSwitched = true;
     const qp = num(r.qty_post);
     if (qp !== null && o !== null && qp < o) r.openDrop = true;
     if (r.open_source === 'pre' && r.date < OPEN_FIX_FROM && o !== null && o >= 200 && m !== null && m <= o * 0.2) {
@@ -401,9 +399,7 @@ function icodeLink(icode) {
 }
 // ── 歷史資料修正：讀取 all_results.csv 的 data_flag / raw_values ──
 // data_flag = calc（開檔已推估還原）／doubt（存疑、數量以 0 計）；raw_values = 開檔|中段|結束前|售出|售出率（原始值）
-// 若 CSV 還沒有這兩個欄位（尚未執行 repair_history.py），退回用前端推估（fixTruncatedQty）
 function applyDataFlags(rows) {
-  if (!rows.length || !('data_flag' in rows[0])) { if (typeof fixTruncatedQty === 'function') fixTruncatedQty(rows); return; }
   rows.forEach(r => {
     if (r.data_flag !== 'calc' && r.data_flag !== 'doubt') return;
     const [ro, rm, rc, rs] = (r.raw_values || '').split('|');
@@ -423,10 +419,9 @@ function dropTitle(o, qp) {
   const pct = a ? Math.round((a - b) / a * 100) : 0;
   return `開檔後驟降：開賣前預抓 ${a.toLocaleString('zh-TW')}，開檔後 3 分鐘剩 ${b.toLocaleString('zh-TW')}（-${pct}%）。可能是開賣即被秒殺，也可能是庫存口徑不同；售出以開賣前數字計算`;
 }
-function openMark(r) { return (r.openSuspect || r.openSwitched) ? ' ⚠' : r.openDrop ? ' 📉' : ''; }
+function openMark(r) { return r.openSuspect ? ' ⚠' : r.openDrop ? ' 📉' : ''; }
 function openFlagTitle(r) {
   if (r.openSuspect) return `疑似異常：開檔為提前抓取的 ${r.qty_open}（與前一檔結束前相同），但中段已降到 ${r.mid_qty}，售出量可信度低`;
-  if (r.openSwitched) return `提前抓為 ${r.qty_pre}，開檔後 3 分鐘庫存驟降，已改用開檔後數字 ${r.qty_open}`;
   if (r.openDrop) return dropTitle(r.qty_open, r.qty_post);
   return '';
 }
@@ -570,7 +565,7 @@ function showHistoryModal(icode) {
     const mid = (r.mid_qty !== undefined && r.mid_qty !== '') ? r.mid_qty : '-';
     return `<tr>
       <td>${r.date}</td><td>${r.slot}</td><td>${r.discount}</td><td>$${r.price}</td>
-      <td ${r.est ? `style="color:var(--red);font-weight:700" title="${estTitle(r)}"` : (r.openSuspect || r.openSwitched || r.openDrop) ? `style="color:var(--orange);font-weight:700" title="${openFlagTitle(r)}"` : ''}>${r.est === 'calc' ? '約' + fmtInt(r.qty_open) : r.qty_open}${!r.est ? openMark(r) : ''}</td><td ${(r.est === 'doubt' || r.mid_est) ? 'style="color:var(--red)"' : ''}>${r.mid_est ? '約' + fmtInt(mid) : mid}</td>
+      <td ${r.est ? `style="color:var(--red);font-weight:700" title="${estTitle(r)}"` : (r.openSuspect || r.openDrop) ? `style="color:var(--orange);font-weight:700" title="${openFlagTitle(r)}"` : ''}>${r.est === 'calc' ? '約' + fmtInt(r.qty_open) : r.qty_open}${!r.est ? openMark(r) : ''}</td><td ${(r.est === 'doubt' || r.mid_est) ? 'style="color:var(--red)"' : ''}>${r.mid_est ? '約' + fmtInt(mid) : mid}</td>
       <td ${r.restock ? `style="color:var(--purple);font-weight:700" title="${restockTitle(r)}"` : ''}>${r.qty_close}${r.restock ? ' ▲' : ''}</td>
       <td>${r.sold||'-'}</td><td>${r.sell_rate}%</td>
     </tr>`;
@@ -629,12 +624,10 @@ function renderFlagNotice(rows) {
   const el = document.getElementById('flagNotice');
   const suspect = rows.filter(r => r.openSuspect).length;
   const restock = rows.filter(r => r.restock).length;
-  const switched = rows.filter(r => r.openSwitched).length;
   const drop = rows.filter(r => r.openDrop).length;
-  if (!suspect && !restock && !switched && !drop) { el.style.display = 'none'; return; }
+  if (!suspect && !restock && !drop) { el.style.display = 'none'; return; }
   const parts = [];
   if (suspect) parts.push(`<b>${suspect}</b> 筆疑似異常開檔列（⚠存疑）已排除，不計入上方統計與下方分布／摘要`);
-  if (switched) parts.push(`<b>${switched}</b> 筆因開檔後 3 分鐘庫存驟降，已改用開檔後數字（⚠）`);
   if (drop) parts.push(`<b>${drop}</b> 筆開檔後 3 分鐘庫存驟降（<span style="color:var(--orange);font-weight:700">橘字 📉</span>），售出以開賣前預抓數字計算，可能含開賣秒殺量；滑鼠移到開檔數字上可看開檔後數量`);
   if (restock) parts.push(`<b>${restock}</b> 筆「結束前 > 中段」（<span style="color:var(--purple);font-weight:700">紫字 ▲</span>），可能有加量操作，售出量預估偏低`);
   el.style.display = 'block';
@@ -716,7 +709,7 @@ const isDup = dupSet.has(r.icode);
       <td><span class="slot-tag ${slotTagClass(r.slot)}">${r.slot}</span></td>
       <td><span class="disc-badge">${r.discount}</span></td>
       <td style="font-family:'DM Mono',monospace">$${r.price}</td>
-      <td class="qty" ${r.est ? `style="color:var(--red);font-weight:700" title="${estTitle(r)}"` : (r.openSuspect || r.openSwitched || r.openDrop) ? `style="color:var(--orange);font-weight:700" title="${openFlagTitle(r)}"` : ''}>${r.est === 'calc' ? '約' + fmtInt(r.qty_open) : r.qty_open}${!r.est ? openMark(r) : ''}</td>
+      <td class="qty" ${r.est ? `style="color:var(--red);font-weight:700" title="${estTitle(r)}"` : (r.openSuspect || r.openDrop) ? `style="color:var(--orange);font-weight:700" title="${openFlagTitle(r)}"` : ''}>${r.est === 'calc' ? '約' + fmtInt(r.qty_open) : r.qty_open}${!r.est ? openMark(r) : ''}</td>
       <td class="qty" ${(r.est === 'doubt' || r.mid_est) ? 'style="color:var(--red)"' : ''}>${r.mid_est ? '約' + fmtInt(midDisplay) : midDisplay}</td>
       <td class="qty" ${r.est === 'doubt' ? 'style="color:var(--red)"' : r.restock ? `style="color:var(--purple);font-weight:700" title="${restockTitle(r)}"` : ''}>${r.qty_close}${r.restock ? ' ▲' : ''}</td>
       <td><span class="sold-num ${sold===0?'zero':''}" style="color:${r.est?'var(--red)':sold>0?'var(--blue)':'var(--text-dim)'}">${r.est === 'calc' ? '約' + fmtInt(sold) : (sold||'-')}</span></td>

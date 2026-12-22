@@ -355,59 +355,10 @@ function parseCSV(text, keyField = 'date') {
   }).filter(r => r[keyField]);
 }
 
-// ── 千位數推估 ──
-// 2026/10/07 11:00 檔（含）以前，舊版抓取程式把「倒數：1,951組」只讀成 1。
-// 這裡在顯示時推估還原，不改動原始 CSV。推估值一律以紅字標示。
-//   calc ：同一檔內數量不減反增（例如 開檔1 → 中段949），可確定開檔是千位數，
-//          以「千位整數」作為開檔推估值（例如 1 → 1,000），並重算售出與售出率
-//   doubt：同商品在別檔已確定是千位數，這一檔開檔也是個位數但無法從數字本身判斷，
-//          品項保留，開檔／中段／結束前／售出一律以 0 計
-const EST_LAST_OLD = { date: '2026/10/07', slot: '11:00' };
-
-function isOldParserRow(r) {
-  return r.date < EST_LAST_OLD.date || (r.date === EST_LAST_OLD.date && r.slot <= EST_LAST_OLD.slot);
-}
-
-function fixTruncatedQty(rows) {
-  const num = v => (v !== undefined && /^\d+$/.test(v)) ? parseInt(v) : null;
-  const proven = new Set();
-  rows.forEach(r => {
-    if (!isOldParserRow(r)) return;
-    const o = num(r.qty_open), m = num(r.mid_qty), c = num(r.qty_close);
-    if (o === null || o < 1 || o > 9) return;
-    const later = Math.max(m || 0, c || 0);
-    if (later < 500 || later <= o || later > o * 1000 + 999) return;
-    const est = Math.max(o * 1000, later);
-    r.est = 'calc';
-    r.qty_open_raw = r.qty_open;
-    r.sold_raw = r.sold;
-    r.qty_open = String(est);
-    if (m !== null && m >= 1 && m <= 9 && c !== null && c > m && c >= 500) {
-      r.mid_qty = String(Math.min(Math.max(m * 1000, c), est));
-      r.mid_est = true;
-    }
-    const sold = Math.max(est - (c || 0), 0);
-    r.sold = String(sold);
-    r.sell_rate = (sold / est * 100).toFixed(1);
-    proven.add(r.icode);
-  });
-  rows.forEach(r => {
-    if (r.est || !isOldParserRow(r) || !proven.has(r.icode)) return;
-    const o = num(r.qty_open);
-    if (o !== null && o >= 1 && o <= 9) {
-      // 存疑：品項保留，但數量無法還原，開檔／中段／結束前／售出一律以 0 計
-      r.est = 'doubt';
-      r.raw_text = `${r.qty_open} → ${r.mid_qty === '' ? '-' : r.mid_qty} → ${r.qty_close}`;
-      r.qty_open = '0'; r.mid_qty = '0'; r.qty_close = '0'; r.sold = '0'; r.sell_rate = '0.0';
-    }
-  });
-}
-
 // ── 資料旗標：加量／疑似異常開檔 ──
 // restock      ：結束前庫存 > 中段庫存 → 可能有加量操作，售出（= 開檔 − 結束前）預估偏低
 // openSuspect  ：2026/11/01 前的舊資料，開檔是「提前抓」、數字與同商品前一檔的結束前完全相同（共用庫存口徑），
 //                但中段已掉到開檔的 20% 以下（例：魚油 4476 → 290）。可信度低，預設不計入統計（可取消勾選）
-// openSwitched ：（舊）開檔後驟降改用開檔後數字、qty_pre 存預抓數字；2026/11/24 起已轉成 openDrop
 // openDrop     ：開檔後 3 分鐘庫存比開賣前預抓少一半以上（qty_post）。可能是開賣即被秒殺，售出仍以開賣前數字計算，只做提醒
 const OPEN_FIX_FROM = '2026/11/03';   // 此日起使用新版抓取程式（momo_scraper v11），之後不再用 openSuspect 規則
 const SLOT_SEQ = ['00:00','07:00','11:00','14:00','18:00','22:00'];
@@ -416,13 +367,12 @@ function flagRows(rows) {
   const byKey = {};
   rows.forEach(r => { (byKey[r.date + '|' + r.icode] = byKey[r.date + '|' + r.icode] || {})[r.slot] = r; });
   rows.forEach(r => {
-    r.restock = false; r.openSuspect = false; r.openSwitched = false; r.openDrop = false;
+    r.restock = false; r.openSuspect = false; r.openDrop = false;
     if (r.est) return;   // 千位數推估／存疑列已另外以紅字處理
-    const o = num(r.qty_open), m = num(r.mid_qty), c = num(r.qty_close), p = num(r.qty_pre);
+    const o = num(r.qty_open), m = num(r.mid_qty), c = num(r.qty_close);
     // 2026/10/07 11:00 檔（含）以前的舊版程式會把千位數漏讀成個位數（中段 1～9），這種不當作加量
     const oldParser = r.date < '2026/10/07' || (r.date === '2026/10/07' && r.slot <= '11:00');
     if (m !== null && c !== null && c > m && !(oldParser && m <= 9)) r.restock = true;
-    if (p !== null && o !== null && p > o) r.openSwitched = true;
     const qp = num(r.qty_post);
     if (qp !== null && o !== null && qp < o) r.openDrop = true;
     if (r.open_source === 'pre' && r.date < OPEN_FIX_FROM && o !== null && o >= 200 && m !== null && m <= o * 0.2) {
@@ -445,19 +395,16 @@ function dropTitle(o, qp) {
   const pct = a ? Math.round((a - b) / a * 100) : 0;
   return `開檔後驟降：開賣前預抓 ${a.toLocaleString('zh-TW')}，開檔後 3 分鐘剩 ${b.toLocaleString('zh-TW')}（-${pct}%）。可能是開賣即被秒殺，也可能是庫存口徑不同；售出以開賣前數字計算`;
 }
-function openMark(r) { return (r.openSuspect || r.openSwitched) ? ' ⚠' : r.openDrop ? ' 📉' : ''; }
+function openMark(r) { return r.openSuspect ? ' ⚠' : r.openDrop ? ' 📉' : ''; }
 function openFlagTitle(r) {
   if (r.openSuspect) return `疑似異常：開檔為提前抓取的 ${r.qty_open}（與前一檔結束前相同），但中段已降到 ${r.mid_qty}，售出量可信度低`;
-  if (r.openSwitched) return `提前抓為 ${r.qty_pre}，開檔後 3 分鐘庫存驟降，已改用開檔後數字 ${r.qty_open}`;
   if (r.openDrop) return dropTitle(r.qty_open, r.qty_post);
   return '';
 }
 
 // ── 歷史資料修正：讀取 all_results.csv 的 data_flag / raw_values ──
 // data_flag = calc（開檔已推估還原）／doubt（存疑、數量以 0 計）；raw_values = 開檔|中段|結束前|售出|售出率（原始值）
-// 若 CSV 還沒有這兩個欄位（尚未執行 repair_history.py），退回用前端推估（fixTruncatedQty）
 function applyDataFlags(rows) {
-  if (!rows.length || !('data_flag' in rows[0])) { if (typeof fixTruncatedQty === 'function') fixTruncatedQty(rows); return; }
   rows.forEach(r => {
     if (r.data_flag !== 'calc' && r.data_flag !== 'doubt') return;
     const [ro, rm, rc, rs] = (r.raw_values || '').split('|');
@@ -474,13 +421,11 @@ function updateFlagNotice() {
   const all = getFilteredData(true);
   const suspect = all.filter(r => r.openSuspect).length;
   const restock = all.filter(r => r.restock).length;
-  const switched = all.filter(r => r.openSwitched).length;
   const drop = all.filter(r => r.openDrop).length;
-  if (!suspect && !restock && !switched && !drop) { el.style.display = 'none'; return; }
+  if (!suspect && !restock && !drop) { el.style.display = 'none'; return; }
   const excl = document.getElementById('excludeSuspect').checked;
   const parts = [];
   if (suspect) parts.push(`<b>${suspect}</b> 筆疑似異常開檔列${excl ? '已排除，不計入統計' : '（目前已納入統計，可勾選上方選項排除）'}，履歷查詢中以 ⚠ 標示`);
-  if (switched) parts.push(`<b>${switched}</b> 筆因開檔後 3 分鐘庫存驟降，已改用開檔後數字（⚠）`);
   if (drop) parts.push(`<b>${drop}</b> 筆開檔後 3 分鐘庫存驟降（<span style="color:var(--orange);font-weight:700">橘字 📉</span>），售出以開賣前預抓數字計算，可能含開賣秒殺量；滑鼠移到開檔數字上可看開檔後數量`);
   if (restock) parts.push(`<b>${restock}</b> 筆「結束前 > 中段」（<span style="color:var(--purple);font-weight:700">紫字 ▲</span>），可能有加量操作，售出量預估偏低`);
   el.style.display = 'block';
@@ -527,7 +472,6 @@ function setCatFilter(l1) {
 }
 
 // date字串格式為 YYYY/MM/DD，<input type=date> 需要 YYYY-MM-DD
-function toInputDate(d) { return (d || '').replace(/\//g, '-'); }
 function toDataDate(d) { return (d || '').replace(/-/g, '/'); }
 
 // 以本地時間格式化為 YYYY-MM-DD（避免 toISOString 的 UTC 時區偏移）
@@ -896,7 +840,7 @@ function renderHistoryDetail(data) {
       <td><span class="slot-tag ${slotTagClass(r.slot)}">${r.slot}</span></td>
       <td><span class="disc-badge">${r.discount}</span></td>
       <td class="qty">$${r.price}</td>
-      <td class="qty" ${isCalc ? `style="color:var(--red);font-weight:700" title="原始紀錄為 ${r.qty_open_raw}（漏讀千位數），以千位整數推估"` : isDoubt ? `style="color:var(--red)" title="數量存疑（漏讀千位數、無法推估），以 0 計。原始紀錄：${r.raw_text}"` : (r.openSuspect || r.openSwitched || r.openDrop) ? `style="color:var(--orange);font-weight:700" title="${openFlagTitle(r)}"` : ''}>${isCalc ? '約' + fmtInt(r.qty_open) : r.qty_open}${openMark(r)}</td>
+      <td class="qty" ${isCalc ? `style="color:var(--red);font-weight:700" title="原始紀錄為 ${r.qty_open_raw}（漏讀千位數），以千位整數推估"` : isDoubt ? `style="color:var(--red)" title="數量存疑（漏讀千位數、無法推估），以 0 計。原始紀錄：${r.raw_text}"` : (r.openSuspect || r.openDrop) ? `style="color:var(--orange);font-weight:700" title="${openFlagTitle(r)}"` : ''}>${isCalc ? '約' + fmtInt(r.qty_open) : r.qty_open}${openMark(r)}</td>
       <td class="qty" ${(r.mid_est || isDoubt) ? 'style="color:var(--red)"' : ''} ${r.mid_est ? 'title="推估值"' : ''}>${r.mid_est ? '約' + fmtInt(mid) : mid}</td>
       <td class="qty" ${isDoubt ? 'style="color:var(--red)"' : r.restock ? `style="color:var(--purple);font-weight:700" title="${restockTitle(r)}"` : ''}>${r.qty_close}${r.restock ? ' ▲' : ''}</td>
       <td class="qty" style="font-weight:700;color:${(isCalc || isDoubt) ? 'var(--red)' : (parseInt(r.sold)||0)>0?'var(--blue)':'var(--text-dim)'}" ${isCalc ? `title="原始紀錄為 ${r.sold_raw || 0}，依推估開檔量重算（保守估計）"` : ''}>${isCalc ? '約' + fmtInt(r.sold) : (r.sold || '-')}</td>
@@ -1810,7 +1754,7 @@ const RHYTHM_DIMS = [['cat1', '大類'], ['cat2', '中類'], ['slot', '檔期'],
 function selectRhythmDim(d) { rhythmDim = d; renderRhythm(getFilteredData()); }
 // 前半段售出佔比（%）：(開檔 − 中段) ÷ (開檔 − 結束前)。加量、驟降、推估、存疑、售出 0 的不算
 function frontShare(r) {
-  if (r.est || r.restock || r.openDrop || r.openSwitched || r.mid_qty === '' || r.mid_qty === undefined) return null;
+  if (r.est || r.restock || r.openDrop || r.mid_qty === '' || r.mid_qty === undefined) return null;
   const o = parseInt(r.qty_open), m = parseInt(r.mid_qty), c = parseInt(r.qty_close);
   if ([o, m, c].some(isNaN)) return null;
   const sold = o - c;

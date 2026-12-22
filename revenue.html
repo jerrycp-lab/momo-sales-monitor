@@ -227,7 +227,6 @@ function priceYoy(id, ym) { const a = priceVal(id, ym), b = priceVal(id, ymAdd(y
 function ttmYoy(id, ym) { const a = ttmVal(id, ym), b = ttmVal(id, ymAdd(ym, -12)); return a == null || !b ? null : (a / b - 1) * 100; }
 function lastPriceYm(id) { const ks = Object.keys(PRICE[id] || {}).sort(); return ks[ks.length - 1]; }
 function lastYm(id) { const ks = Object.keys(REV[id] || {}).sort(); return ks[ks.length - 1]; }
-function firstYm(id) { const ks = Object.keys(REV[id] || {}).sort(); return ks[0]; }
 
 // ── 載入 ──
 async function load() {
