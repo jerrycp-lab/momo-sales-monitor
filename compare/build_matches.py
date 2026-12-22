@@ -214,23 +214,34 @@ class BrandBook:
                 return min(inside)[2]
         return min(hits)[2]
 
-    NOISE = re.compile(r"(官方旗艦店|官方旗艦|官方直營|旗艦館|旗艦店|直營|官方|雙11限定|限定|爆買|人氣|下殺|週週好給利)")
+    NOISE = re.compile(r"(買一送一|官方旗艦店|官方旗艦|官方直營|旗艦館|旗艦店|直營|官方|雙11限定|限定|爆買|人氣|下殺|週週好給利)")
+
+    # 名稱開頭的詞不是品牌的情況（活動字、促銷字）
+    LEAD_STOP = re.compile(r"^(買一送一|升級|限時|限量|預購|年菜|年末|出清|現貨|新品|新上市|獨家|免運|任選|週年|官方|即期|福利|贈品|加購|超值|熱銷|特價|組合|好禮|整箱|箱購|聖誕|新春|過年|母親節|父親節|情人節)")
 
     def guess(self, name, bracket):
-        """字典找不到時的備案：【】內的字，或名稱開頭的英文品牌（YAMADA、KIOXIA…）"""
+        """字典找不到時的備案：
+        1. 【】內的字
+        2. 名稱開頭的英文／數字品牌（YAMADA、KIOXIA、7-ELEVEN、3ZeBra…）
+        3. 2026/12/22 新增：開頭 2～5 個中文字後面接空格（PChome、Yahoo 常見「品牌 品名」，例：艾美特 陶瓷直立電暖器）"""
         if bracket:
             g = self.NOISE.sub("", bracket.group(1))
             g = re.sub(r"^(德國|日本|美國|法國|英國|義大利|瑞士|韓國|台灣)\s*", "", g).strip(" ｜|-")
             if 2 <= len(g) <= 20:
                 return g
-        s = re.sub(r"^[\(（\[][^\)）\]]*[\)）\]]\s*|^[*★]+", "", name).strip()
-        m = re.match(r"([A-Za-z][A-Za-z0-9&'\-]+(?: [A-Z][A-Za-z0-9&'\-]+)?)", s)
-        if m and len(m.group(1)) >= 2:
-            g = m.group(1)
+        s = re.sub(r"^[\(（\[][^\)）\]]*[\)）\]]\s*|^推?[*★]+", "", name).strip()
+        m = (re.match(r"([A-Za-z][A-Za-z0-9&'\-]+(?: [A-Z][A-Za-z0-9&'\-]+)?)", s)
+             or re.match(r"([0-9][0-9A-Za-z&'\-]*[A-Za-z][0-9A-Za-z&'\-]*)", s))
+        if (m and len(m.group(1)) >= 2 and not re.fullmatch(r"[0-9.]+[A-Za-z]{1,3}", m.group(1))
+                and not re.match(r"[0-9]+[xX][0-9]", m.group(1))):   # 排除 120GB、180x74 這類規格
+            g = m.group(1).rstrip("-'&")
             key = g.lower()
             if key in self.excluded:
                 return ""
             return g.upper() if len(g) <= 4 else g
+        m = re.match(r"([\u4e00-\u9fff]{2,5})[ \u3000]", s)
+        if m and not self.LEAD_STOP.match(m.group(1)) and m.group(1) not in self.excluded:
+            return m.group(1)
         return ""
 
 
