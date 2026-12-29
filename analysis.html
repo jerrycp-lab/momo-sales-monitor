@@ -230,6 +230,8 @@ th[data-formula]:last-child:hover::after,th[data-formula]:nth-last-child(2):hove
       <div class="sub-tab" data-sub="rhythm" onclick="selectSubTab('insight','rhythm')">⏱️ 開賣就搶還是後段賣？</div>
       <div class="sub-tab" data-sub="repeat" onclick="selectSubTab('insight','repeat')">🔁 回鍋幾次會疲乏？</div>
       <div class="sub-tab" data-sub="pareto" onclick="selectSubTab('insight','pareto')">🏷️ 營收集中在少數品牌嗎？</div>
+      <div class="sub-tab" data-sub="cattrend" onclick="selectSubTab('insight','cattrend')">🔥 哪些品類在升溫？</div>
+      <div class="sub-tab" data-sub="event" onclick="selectSubTab('insight','event')">🎉 大檔多賣多少？</div>
     </div>
 
     <!-- 內容區：各子頁籤對應一個 view -->
@@ -247,6 +249,8 @@ th[data-formula]:last-child:hover::after,th[data-formula]:nth-last-child(2):hove
     <div id="view-rhythm" class="view-panel" style="display:none"></div>
     <div id="view-repeat" class="view-panel" style="display:none"></div>
     <div id="view-pareto" class="view-panel" style="display:none"></div>
+    <div id="view-cattrend" class="view-panel" style="display:none"></div>
+    <div id="view-event" class="view-panel" style="display:none"></div>
 
   </div>
 </div>
@@ -2085,11 +2089,264 @@ function renderPareto(data) {
     </div>`;
 }
 
+// ════════════════════════════════════════════════════════════
+// 📊 市場分析（2026-12-29）：品類趨勢、大檔前後比較
+// 兩頁都固定看自己的期間（不受上方「期間」影響），但會套用品類與「排除疑似異常開檔列」篩選
+// ════════════════════════════════════════════════════════════
+
+// 2026/11/01 起開檔數量改為「開賣前預抓」，之前是開賣後 3 分鐘才抓（漏掉最初 3 分鐘的銷量），前後數字不能直接相比
+const METHOD_FROM = '2026/11/01';
+// 大檔設定：main＝主檔日，start～end＝整個檔期（月/日）。要調整或新增大檔只改這裡
+const BIG_EVENTS = [
+  { name: '99',   start: '09/01', main: '09/09', end: '09/09' },
+  { name: '雙10', start: '10/10', main: '10/10', end: '10/10' },
+  { name: '雙11', start: '11/01', main: '11/11', end: '11/12' },
+  { name: '雙12', start: '12/12', main: '12/12', end: '12/12' },
+];
+const EVT_SPAN = 14;               // 平常日＝檔期前後各 14 天
+function lastDataDate() { return allData.reduce((m, r) => r.date > m ? r.date : m, ''); }
+function dayRange(a, b) { const o = []; for (let d = a; d <= b; d = dateAdd(d, 1)) o.push(d); return o; }
+function eventList() {
+  const has = new Set(allData.map(r => r.date)), out = [];
+  [...new Set(allData.map(r => r.date.slice(0, 4)))].sort().forEach(y => BIG_EVENTS.forEach(e => {
+    if (has.has(`${y}/${e.main}`)) out.push({ key: y + e.name, label: `${y} ${e.name}`, name: e.name, start: `${y}/${e.start}`, main: `${y}/${e.main}`, end: `${y}/${e.end}` });
+  }));
+  return out;
+}
+function eventDaySet() { const s = new Set(); eventList().forEach(e => dayRange(e.start, e.end).forEach(d => s.add(d))); return s; }
+// 一組紀錄在 nDays 天內的日均表現
+function dailyStats(rows, nDays) {
+  const h = heatStats(rows);
+  const ds = rows.map(r => parseDiscount(r.discount)).filter(v => v !== null);
+  return { n: h.n, days: nDays, rate: h.rate, rev: nDays ? h.totalRev / nDays : null, list: nDays ? h.n / nDays : null,
+           disc: ds.length ? avg(ds) * 10 : null, so: h.n ? h.so / h.n * 100 : null, totalRev: h.totalRev };
+}
+function rowsOfDays(rows, days) { const s = new Set(days); return rows.filter(r => s.has(r.date)); }
+const fx = (v, d, u) => v === null || v === undefined || !isFinite(v) ? '-' : v.toFixed(d) + (u || '');
+
+// ── 品類趨勢：近 28 天 vs 前 28 天，每週走勢 ──
+let trendMetric = 'rev', trendLevel = 'cat1', trendNoEvent = true;
+const TREND_MIN = 20;              // 兩段期間上架都要達到此數才判斷升溫／退燒
+const TREND_METRICS = { rev: '每日營收', rate: '平均售出率', list: '每日上架次數' };
+const TREND_TAGS = {
+  hot:   { label: '🔥 升溫', desc: '營收增加 15% 以上，售出率沒有變差', color: '#16a34a', bg: '#dcfce7' },
+  more:  { label: '△ 營收增、售出率降', desc: '可能是多上架、配量變多或單價變高', color: '#b45309', bg: '#fef3c7' },
+  flat:  { label: '➖ 持平', desc: '營收變化在 ±15% 以內', color: '#475569', bg: '#f1f5f9' },
+  less:  { label: '▽ 營收減、售出率升', desc: '賣得比較順，可能是上架、配量或單價變低', color: '#2563eb', bg: '#dbeafe' },
+  cold:  { label: '❄ 退燒', desc: '營收減少 15% 以上，售出率也沒有變好', color: '#dc2626', bg: '#fee2e2' },
+  few:   { label: '樣本少', desc: `任一段上架少於 ${TREND_MIN} 次，不判斷`, color: '#94a3b8', bg: '#f8fafc' },
+};
+function setTrend(k, v) {
+  if (k === 'metric') trendMetric = v; else if (k === 'level') { trendLevel = v; [...dimExpanded].forEach(x => { if (x.startsWith('cattrend|')) dimExpanded.delete(x); }); } else trendNoEvent = v;
+  renderCatTrend();
+}
+function trendTag(a, b) {
+  if (a.n < TREND_MIN || b.n < TREND_MIN || !b.rev) return 'few';
+  const c = (a.rev / b.rev - 1) * 100, dr = a.rate - b.rate;
+  if (Math.abs(c) < 15) return 'flat';
+  return c > 0 ? (dr > -0.5 ? 'hot' : 'more') : (dr < 0.5 ? 'cold' : 'less');
+}
+
+function renderCatTrend() {
+  const panel = document.getElementById('view-cattrend');
+  const complete = completeDateSet(), evs = eventDaySet();
+  const last = [...complete].sort().pop();
+  if (!last) { panel.innerHTML = '<div class="card"><div class="placeholder">資料不足</div></div>'; return; }
+  const l1 = document.getElementById('catL1Filter').value;
+  const level = l1 ? 'cat2' : trendLevel;
+  const keyFn = r => r.cat1 === UNCAT ? null : level === 'cat1' ? r.cat1 : r.cat1 + '／' + r.cat2;
+  const first = allData.reduce((m, r) => r.date < m ? r.date : m, last);
+  const useDay = d => complete.has(d) && !(trendNoEvent && evs.has(d));
+  const all = getFilteredRange(first, last).filter(r => useDay(r.date));
+  const aS = dateAdd(last, -27), bE = dateAdd(last, -28), bS = dateAdd(last, -55);
+  const aDays = dayRange(aS, last).filter(useDay), bDays = dayRange(bS, bE).filter(useDay);
+
+  // 週（週一起算）；只用可用的日子算日均，沒有可用日子的週留空
+  const monday = d => dateAdd(d, -((weekdayKey(d) + 6) % 7));
+  const weeks = []; for (let w = monday(first); w <= last; w = dateAdd(w, 7)) weeks.push(w);
+  const weekDays = {}; weeks.forEach(w => weekDays[w] = dayRange(w, dateAdd(w, 6)).filter(useDay));
+  const byCat = {};
+  all.forEach(r => { const k = keyFn(r); if (k !== null) (byCat[k] = byCat[k] || []).push(r); });
+
+  const items = Object.entries(byCat).map(([k, rows]) => {
+    const ra = rows.filter(r => r.date >= aS), rb = rows.filter(r => r.date >= bS && r.date <= bE);
+    const a = dailyStats(ra, aDays.length), b = dailyStats(rb, bDays.length);
+    const wk = {}; rows.forEach(r => { const w = monday(r.date); (wk[w] = wk[w] || []).push(r); });
+    const series = weeks.map(w => {
+      if (weekDays[w].length < 2) return null;            // 可用天數太少的週不畫
+      const s = dailyStats(wk[w] || [], weekDays[w].length);
+      return trendMetric === 'rate' ? (s.n >= 5 ? s.rate : null) : s[trendMetric];
+    });
+    const top = buildProductSummary(ra).sort((x, y) => y.totalRevenue - x.totalRevenue)[0];
+    return { k, a, b, ra, series, tag: trendTag(a, b), chg: b.rev ? (a.rev / b.rev - 1) * 100 : null,
+             top, topShare: top && a.totalRev ? top.totalRevenue / a.totalRev * 100 : 0 };
+  }).filter(x => x.a.n + x.b.n > 0).sort((x, y) => y.a.rev - x.a.rev);
+  // 整體：所有品類加總（對照用，看品類是跟著大盤還是自己變化）
+  const inR = (s, t) => all.filter(r => r.date >= s && r.date <= t && r.cat1 !== UNCAT);
+  const ta = dailyStats(inR(aS, last), aDays.length), tb = dailyStats(inR(bS, bE), bDays.length);
+  const tChg = tb.rev ? (ta.rev / tb.rev - 1) * 100 : null;
+  const LIMIT = 40, shown = items.slice(0, LIMIT);
+
+  const mv = s => trendMetric === 'rev' ? fmtWan(s.rev) : trendMetric === 'rate' ? fx(s.rate, 1, '%') : fx(s.list, 1);
+  const spark = (ser, w, h, big) => {
+    const vals = ser.filter(v => v !== null); if (!vals.length) return '';
+    const max = Math.max(...vals) || 1, bw = w / ser.length;
+    const mi = weeks.findIndex(x => dateAdd(x, 6) >= METHOD_FROM);
+    return `<svg viewBox="0 0 ${w} ${h + (big ? 34 : 0)}" style="${big ? 'width:100%;height:auto' : `width:${w}px;height:${h}px`};display:block" role="img" aria-label="每週走勢">
+      ${mi > 0 ? `<line x1="${mi * bw}" x2="${mi * bw}" y1="0" y2="${h}" stroke="#94a3b8" stroke-dasharray="2 2"/>` : ''}
+      ${ser.map((v, i) => {
+        const x = i * bw, hh = v === null ? 0 : Math.max((v / max) * (h - (big ? 18 : 2)), 1), rec = weeks[i] >= monday(aS);
+        const t = `${weeks[i].slice(5)} 起這週：${v === null ? '可用資料不足或已排除大檔' : trendMetric === 'rev' ? fmtWan(v) + '／天' : trendMetric === 'rate' ? v.toFixed(1) + '%' : v.toFixed(1) + ' 次／天'}`;
+        return `<g><title>${t}</title><rect x="${x}" y="0" width="${bw}" height="${h}" fill="transparent"/>${v === null ? '' : `<rect x="${(x + bw * .14).toFixed(1)}" y="${(h - hh).toFixed(1)}" width="${(bw * .72).toFixed(1)}" height="${hh.toFixed(1)}" rx="1" fill="${rec ? '#7c3aed' : '#c4b5fd'}"/>`}
+          ${big && v !== null ? `<text x="${x + bw / 2}" y="${h - hh - 5}" text-anchor="middle" font-size="10" fill="#475569">${trendMetric === 'rev' ? fmtWan(v).replace('$', '') : v.toFixed(1)}</text>` : ''}
+          ${big ? `<text x="${x + bw / 2}" y="${h + 15}" text-anchor="middle" font-size="10" fill="#94a3b8">${weeks[i].slice(5)}</text>` : ''}</g>`;
+      }).join('')}
+      ${big && mi > 0 ? `<text x="${mi * bw + 4}" y="${h + 30}" font-size="10" fill="#64748b">│ 11/1 起改為開賣前預抓，之前的數字偏低</text>` : ''}
+    </svg>`;
+  };
+  const chgTd = (v, unit, dead) => `<td class="qty" style="font-weight:700;color:${v === null || Math.abs(v) < dead ? 'var(--text-dim)' : v > 0 ? 'var(--green)' : 'var(--red)'}">${v === null ? '-' : pctTxt(v, unit === '%' ? 0 : 1) + unit}</td>`;
+  const openKey = insightOpenKey('cattrend');
+  const rowsH = shown.map(x => {
+    const T = TREND_TAGS[x.tag];
+    return `<tr style="cursor:pointer;${x.k === openKey ? 'background:var(--purple-lt)' : ''}" onclick="selectInsight('cattrend', this.dataset.k)" data-k="${escHtml(x.k)}">
+      <td class="prod-name">${escHtml(l1 ? x.k.split('／').slice(1).join('／') : x.k)}</td>
+      <td><span title="${T.desc}" style="background:${T.bg};color:${T.color};padding:3px 9px;border-radius:12px;font-size:11px;font-weight:700;white-space:nowrap">${T.label}</span></td>
+      <td>${spark(x.series, 190, 34)}</td>
+      <td class="qty">${mv(x.a)}</td><td class="qty">${mv(x.b)}</td>
+      ${x.tag === 'few' ? '<td class="qty">-</td>' : chgTd(x.chg, '%', 15)}
+      ${x.tag === 'few' ? '<td class="qty">-</td>' : chgTd(x.a.rate - x.b.rate, '', 0.5)}
+      <td class="qty">${fx(x.a.list, 1)}／${fx(x.b.list, 1)}</td>
+      <td style="font-size:11px;color:${x.topShare >= 40 ? 'var(--orange)' : 'var(--text-dim)'}" title="${x.top ? escHtml(x.top.name) : ''}">${x.a.n ? (x.topShare >= 40 ? '⚠ ' : '') + x.topShare.toFixed(0) + '%' : '-'}</td></tr>`;
+  }).join('');
+
+  const totalRow = tChg === null ? '' : `<tr style="background:#f8fafc;font-weight:700"><td>整體</td><td style="font-size:11px;color:var(--text-mid)">對照基準</td><td></td>
+      <td class="qty">${mv(ta)}</td><td class="qty">${mv(tb)}</td>${chgTd(tChg, '%', 0)}${chgTd(ta.rate - tb.rate, '', 0)}<td class="qty">${fx(ta.list, 0)}／${fx(tb.list, 0)}</td><td></td></tr>`;
+  const pick = t => items.filter(x => x.tag === t).sort((x, y) => Math.abs(y.a.rev - y.b.rev) - Math.abs(x.a.rev - x.b.rev)).slice(0, 3).map(x => `${escHtml(x.k)}（${pctTxt(x.chg, 0)}%）`).join('、');
+  const banner = `<div class="ins-banner" style="background:var(--purple-lt)">
+      <span style="color:var(--green);font-weight:700">🔥 升溫：</span>${pick('hot') || '無'}　<span style="color:var(--red);font-weight:700">❄ 退燒：</span>${pick('cold') || '無'}
+      <br><span style="color:var(--text-mid)">近 28 天（${aS.slice(5)}～${last.slice(5)}）和前 28 天（${bS.slice(5)}～${bE.slice(5)}）的每日營收比較${trendNoEvent ? `，已排除大檔日（實際各用 ${aDays.length} 天、${bDays.length} 天）` : ''}。${tChg === null ? '' : `<b>整體是 ${pctTxt(tChg, 0)}%</b>，品類的變化要和它比：${tChg < -5 ? '跌幅接近整體的，多半是跟著大盤降，不是品類本身退燒' : tChg > 5 ? '漲幅接近整體的，多半是跟著大盤升' : '大盤持平，變化多半來自品類本身'}。`}</span></div>`;
+  const btn = (k, v, l, cur) => `<button class="quick-btn ${v === cur ? 'active' : ''}" onclick="setTrend('${k}','${v}')">${l}</button>`;
+  const uncat = all.filter(r => r.date >= bS && r.cat1 === UNCAT).length;
+
+  let detail = '';
+  const op = items.find(x => x.k === openKey);
+  if (op) detail = `<div class="card"><div class="ins-head"><div class="ins-q">${escHtml(op.k)}：每週${TREND_METRICS[trendMetric]}</div></div><div class="ins-body">${spark(op.series, 900, 200, true)}</div></div>`
+    + insightDetail('cattrend', openKey, `${escHtml(op.k)} 近 28 天的商品`, op.ra, 'totalRevenue');
+
+  panel.innerHTML = `${banner}<div class="card">
+    <div class="ins-head">
+      <div><div class="ins-q">哪些品類在升溫、哪些在退燒？</div><div class="ins-sub">📅 固定比較最近 28 天和前 28 天，不受上方期間影響。小圖＝每週走勢（深紫＝近 28 天，虛線＝11/1 改抓取方式）。點一列看大圖與商品</div></div>
+      <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">${l1 ? `<span class="sort-note">已篩選「${escHtml(l1)}」，顯示中類</span>` : btn('level', 'cat1', '大類', level) + btn('level', 'cat2', '中類', level)}
+        <span style="width:8px"></span>${Object.entries(TREND_METRICS).map(([k, l]) => btn('metric', k, l, trendMetric)).join('')}
+        <label style="font-size:12px;cursor:pointer;margin-left:6px"><input type="checkbox" ${trendNoEvent ? 'checked' : ''} onchange="setTrend('noev', this.checked)"> 排除大檔日</label></div>
+    </div>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>品類</th><th>判斷</th><th>每週走勢</th><th>近 28 天</th><th>前 28 天</th><th>營收變化</th><th>售出率變化<br>（百分點）</th><th>每日上架<br>近／前</th><th title="營收最高的單一商品佔這個品類近 28 天營收的比例">最大單品<br>佔營收</th></tr></thead>
+      <tbody>${totalRow}${rowsH || '<tr><td colspan="9" style="text-align:center;padding:30px;color:var(--text-dim)">無資料</td></tr>'}</tbody></table></div>
+    <div style="padding:10px 16px;display:flex;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--text-mid)">${Object.values(TREND_TAGS).map(t => `<span><b style="color:${t.color}">${t.label}</b> ${t.desc}</span>`).join('')}</div>
+    ${insightNotes(all.filter(r => r.date >= bS), `「近／前 28 天」欄顯示目前選的指標（${TREND_METRICS[trendMetric]}）；判斷一律看營收與售出率。⚠ 最大單品佔 40% 以上時，變化可能只是一個商品造成。「品牌旗艦」是 momo 的品牌館分類，不是單一品類。${uncat ? `未分類 ${uncat} 筆不列入。` : ''}${items.length > LIMIT ? `共 ${items.length} 個品類，只列營收前 ${LIMIT} 個。` : ''}`)}
+  </div>${detail}`;
+}
+
+// ── 大檔前後比較 ──
+let evtKey = '', evtMode = 'main';
+function setEvt(k, v) {
+  if (k === 'key') evtKey = v; else evtMode = v;
+  [...dimExpanded].forEach(x => { if (x.startsWith('event|')) dimExpanded.delete(x); });
+  renderEvent();
+}
+// 平常日：檔期前後各 14 天，扣掉其他大檔、資料不完整、以及抓取方式和主檔日不同的日子
+function eventStats(e, complete, evs) {
+  const sameMethod = d => (d >= METHOD_FROM) === (e.main >= METHOD_FROM);
+  const last = lastDataDate(), ok = d => d <= last && complete.has(d) && !evs.has(d) && sameMethod(d);
+  const pre = dayRange(dateAdd(e.start, -EVT_SPAN), dateAdd(e.start, -1)).filter(ok);
+  const post = dayRange(dateAdd(e.end, 1), dateAdd(e.end, EVT_SPAN)).filter(ok);
+  const days = (evtMode === 'main' ? [e.main] : dayRange(e.start, e.end)).filter(d => complete.has(d));
+  const rows = getFilteredRange(dateAdd(e.start, -EVT_SPAN), dateAdd(e.end, EVT_SPAN));
+  const st = ds => dailyStats(rowsOfDays(rows, ds), ds.length);
+  return { e, rows, pre, post, base: [...pre, ...post], days, ev: st(days), bs: st([...pre, ...post]), ps: st(pre), qs: st(post) };
+}
+
+function renderEvent() {
+  const panel = document.getElementById('view-event');
+  const complete = completeDateSet(), evs = eventDaySet(), list = eventList();
+  if (!list.length) { panel.innerHTML = '<div class="card"><div class="placeholder">資料範圍內沒有大檔</div></div>'; return; }
+  if (!list.some(e => e.key === evtKey)) evtKey = list[list.length - 1].key;
+  const S = list.map(e => eventStats(e, complete, evs)), cur = S.find(s => s.e.key === evtKey), e = cur.e;
+  const mul = s => s.bs.rev && s.ev.rev !== null ? s.ev.rev / s.bs.rev : null;
+  const vs = (a, b) => `<b>${a}</b><div style="font-size:11px;color:var(--text-dim)">平常 ${b}</div>`;
+  const after = s => {
+    if (s.pre.length < 5 || s.post.length < 5 || !s.ps.rev) return '<span style="color:var(--text-dim);font-size:11px">無法比較</span>';
+    const c = (s.qs.rev / s.ps.rev - 1) * 100;
+    return `<span style="font-weight:700;color:${Math.abs(c) < 10 ? 'var(--text-mid)' : c > 0 ? 'var(--green)' : 'var(--red)'}">${pctTxt(c, 0)}%</span>`;
+  };
+  const table = S.map(s => `<tr style="cursor:pointer;${s.e.key === evtKey ? 'background:var(--purple-lt)' : ''}" onclick="setEvt('key','${s.e.key}')">
+      <td class="prod-name">${s.e.label}<div style="font-size:11px;color:var(--text-dim);font-weight:400">${evtMode === 'main' || s.e.start === s.e.end ? s.e.main.slice(5) : s.e.start.slice(5) + '～' + s.e.end.slice(5)}${s.e.main < METHOD_FROM ? '・舊抓法' : ''}</div></td>
+      <td class="qty">${vs(fmtWan(s.ev.rev), fmtWan(s.bs.rev))}</td>
+      <td class="qty" style="font-size:16px;font-weight:700;color:var(--purple)">${fx(mul(s), 1, ' 倍')}</td>
+      <td class="qty">${vs(fx(s.ev.rate, 1, '%'), fx(s.bs.rate, 1, '%'))}</td>
+      <td class="qty">${vs(fx(s.ev.list, 0), fx(s.bs.list, 0))}</td>
+      <td class="qty">${vs(fx(s.ev.disc, 1, ' 折'), fx(s.bs.disc, 1, ' 折'))}</td>
+      <td class="qty">${vs(fx(s.ev.so, 0, '%'), fx(s.bs.so, 0, '%'))}</td>
+      <td class="qty">${after(s)}</td></tr>`).join('');
+
+  // 每日營收圖
+  const days = dayRange(dateAdd(e.start, -EVT_SPAN), dateAdd(e.end, EVT_SPAN)).filter(d => d <= lastDataDate());
+  const tot = {}; cur.rows.forEach(r => tot[r.date] = (tot[r.date] || 0) + (parseInt(r.sold) || 0) * (parseFloat(r.price) || 0));
+  const W = 900, H = 280, mL = 62, mR = 10, mT = 24, mB = 40, ticks = niceTicks(Math.max(...days.map(d => tot[d] || 0), 1) * 1.05, 4), yM = ticks[ticks.length - 1];
+  const bw = (W - mL - mR) / days.length, Y = v => mT + (1 - v / yM) * (H - mT - mB), baseSet = new Set(cur.base);
+  const svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="${e.label} 前後每日營收">
+    ${ticks.map(v => `<line x1="${mL}" x2="${W - mR}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eef2f6"/><text x="${mL - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="10.5" fill="#94a3b8">${fmtWan(v).replace('$', '')}</text>`).join('')}
+    ${days.map((d, i) => {
+      const x = mL + i * bw, v = tot[d] || 0, main = d === e.main, inE = d >= e.start && d <= e.end;
+      const fill = main ? '#e84393' : inE ? '#f9a8d4' : baseSet.has(d) ? '#7c3aed' : '#cbd5e1';
+      const why = main ? '主檔日' : inE ? '檔期內' : baseSet.has(d) ? '平常日' : !complete.has(d) ? '資料不完整，不列入平常日' : evs.has(d) ? '其他大檔，不列入平常日' : '舊抓法，不列入平常日';
+      return `<g><title>${d}（${WEEKDAY_LABELS[weekdayKey(d)]}）${why}\n營收 ${fmtWan(v)}</title><rect x="${x}" y="${mT}" width="${bw}" height="${H - mT - mB}" fill="transparent"/><rect x="${(x + bw * .12).toFixed(1)}" y="${Y(v).toFixed(1)}" width="${(bw * .76).toFixed(1)}" height="${Math.max(Y(0) - Y(v), 0).toFixed(1)}" fill="${fill}"/>
+        ${main ? `<text x="${x + bw / 2}" y="${Y(v) - 6}" text-anchor="middle" font-size="11" font-weight="700" fill="#e84393">${e.name}</text>` : ''}
+        ${i % Math.ceil(days.length / 14) === 0 ? `<text x="${x + bw / 2}" y="${H - mB + 15}" text-anchor="middle" font-size="10" fill="#94a3b8">${d.slice(5)}</text>` : ''}</g>`;
+    }).join('')}
+    ${cur.bs.rev ? `<line x1="${mL}" x2="${W - mR}" y1="${Y(cur.bs.rev)}" y2="${Y(cur.bs.rev)}" stroke="#1e293b" stroke-dasharray="5 4"/><text x="${mL + 6}" y="${Y(cur.bs.rev) - 5}" font-size="10.5" fill="#1e293b" stroke="#fff" stroke-width="3" paint-order="stroke">平常日均 ${fmtWan(cur.bs.rev)}</text>` : ''}
+  </svg>`;
+  const chip = (c, l) => `<span class="legend-chip" style="cursor:default"><span class="legend-dot" style="background:${c}"></span>${l}</span>`;
+
+  // 品類受惠
+  const l1 = document.getElementById('catL1Filter').value, keyFn = r => r.cat1 === UNCAT ? null : l1 ? r.cat1 + '／' + r.cat2 : r.cat1;
+  const grp = rows => { const m = {}; rows.forEach(r => { const k = keyFn(r); if (k !== null) (m[k] = m[k] || []).push(r); }); return m; };
+  const eg = grp(rowsOfDays(cur.rows, cur.days)), bg = grp(rowsOfDays(cur.rows, cur.base));
+  const totalInc = (cur.ev.rev || 0) - (cur.bs.rev || 0);
+  const cats = Object.keys({ ...eg, ...bg }).map(k => {
+    const a = dailyStats(eg[k] || [], cur.days.length), b = dailyStats(bg[k] || [], cur.base.length);
+    return { k, a, b, inc: (a.rev || 0) - (b.rev || 0), m: b.n >= 10 && b.rev ? a.rev / b.rev : null };
+  }).sort((x, y) => y.inc - x.inc);
+  const openKey = insightOpenKey('event');
+  const catRows = cats.slice(0, 30).map(c => `<tr style="cursor:pointer;${c.k === openKey ? 'background:var(--purple-lt)' : ''}" onclick="selectInsight('event', this.dataset.k)" data-k="${escHtml(c.k)}">
+      <td class="prod-name">${escHtml(l1 ? c.k.split('／').slice(1).join('／') : c.k)}</td><td class="qty">${fmtWan(c.a.rev)}</td><td class="qty">${fmtWan(c.b.rev)}</td>
+      <td class="qty" style="font-weight:700;color:${c.m === null ? 'var(--text-dim)' : c.m >= (mul(cur) || 0) ? 'var(--green)' : 'var(--text-mid)'}">${c.m === null ? '樣本少' : c.m.toFixed(1) + ' 倍'}</td>
+      <td class="qty">${totalInc > 0 ? (c.inc / totalInc * 100).toFixed(1) + '%' : '-'}</td>
+      <td class="qty">${fx(c.a.rate, 1, '%')}<span style="color:var(--text-dim)">／${fx(c.b.rate, 1, '%')}</span></td>
+      <td class="qty">${fx(c.a.list, 0)}<span style="color:var(--text-dim)">／${fx(c.b.list, 1)}</span></td></tr>`).join('');
+  const detail = openKey && eg[openKey] ? insightDetail('event', openKey, `${escHtml(openKey)} 在 ${e.label} 的商品`, eg[openKey], 'totalRevenue') : '';
+  const what = evtMode === 'main' ? '主檔日' : '檔期日均';
+  const best = cats.filter(c => c.m !== null && c.inc > 0).sort((x, y) => y.m - x.m)[0];
+  const banner = mul(cur) !== null ? `<div class="ins-banner" style="background:var(--momo-lt)"><span style="color:var(--momo);font-weight:700">💡 ${e.label} ${what}營收是平常的 ${mul(cur).toFixed(1)} 倍</span>（${fmtWan(cur.ev.rev)}，平常 ${fmtWan(cur.bs.rev)}）；上架次數 ${fx(cur.ev.list / cur.bs.list, 1)} 倍，售出率 ${fx(cur.bs.rate, 1, '%')} → ${fx(cur.ev.rate, 1, '%')}。
+      ${cats[0] && cats[0].inc > 0 ? `<br><span style="color:var(--text-mid)">增加最多的品類：${escHtml(cats[0].k)}${totalInc > 0 ? `（佔增加營收的 ${(cats[0].inc / totalInc * 100).toFixed(0)}%）` : ''}${best ? `；倍數最高：${escHtml(best.k)}（${best.m.toFixed(1)} 倍）` : ''}。</span>` : ''}</div>` : '<div class="ins-banner" style="background:var(--blue-lt)">這個大檔的資料不足，無法和平常日比較。</div>';
+  const mb = [['main', '只看主檔日'], ['window', '整個檔期']].map(([k, l]) => `<button class="quick-btn ${k === evtMode ? 'active' : ''}" onclick="setEvt('mode','${k}')">${l}</button>`).join('');
+
+  panel.innerHTML = `${banner}<div class="card">
+      <div class="ins-head"><div><div class="ins-q">大檔比平常多賣多少？</div><div class="ins-sub">📅 自動抓各大檔的日期，不受上方期間影響。點一列切換下方的圖與品類</div></div><div style="display:flex;gap:5px">${mb}</div></div>
+      <div style="overflow-x:auto"><table><thead><tr><th>大檔</th><th>每日營收</th><th>倍數</th><th>平均售出率</th><th>每日上架次數</th><th>平均折扣</th><th>售完比例</th><th title="檔期後 14 天與檔期前 14 天的日均營收相比">檔後 vs 檔前</th></tr></thead><tbody>${table}</tbody></table></div>
+      ${insightNotes(cur.rows, `平常日＝檔期前後各 ${EVT_SPAN} 天，扣掉其他大檔與資料不完整的日子。<b>99、雙10 是舊抓法（開賣後 3 分鐘才抓），會漏算開賣瞬間的銷量，倍數不能直接和雙11、雙12 比大小</b>；雙11 的平常日只用檔期後的日子，也因此無法比較檔後與檔前。`)}
+    </div>
+    <div class="card"><div class="ins-head"><div class="ins-q">${e.label} 前後每日營收</div><div style="display:flex;gap:6px;flex-wrap:wrap">${chip('#e84393', '主檔日')}${e.start !== e.end ? chip('#f9a8d4', '檔期內') : ''}${chip('#7c3aed', '平常日')}${chip('#cbd5e1', '不列入比較')}</div></div><div class="ins-body">${svg}</div></div>
+    <div class="card"><div class="ins-head"><div><div class="ins-q">${e.label} 哪些品類受惠最多？</div><div class="ins-sub">依增加的營收排序；綠色倍數＝高於整體的 ${fx(mul(cur), 1)} 倍。點一列看商品</div></div></div>
+      <div style="overflow-x:auto"><table><thead><tr><th>品類</th><th>大檔每日營收</th><th>平常每日營收</th><th>倍數</th><th>佔增加營收</th><th>售出率<br>大檔／平常</th><th>每日上架<br>大檔／平常</th></tr></thead><tbody>${catRows}</tbody></table></div></div>${detail}`;
+}
+
 // 任何畫面重繪後（含切換排序）自動補上公式說明
 new MutationObserver(() => decorateFormulas(document.getElementById('mainContent')))
   .observe(document.getElementById('mainContent'), { childList: true, subtree: true });
 
-const RENDERERS = { category: renderCategory, rank: renderRank, history: () => renderHistory(getFilteredData(true)), brand: renderBrand, slot: renderSlot, weekday: renderWeekday, price: renderPrice, heat: renderHeat, quad: renderQuad, pricedisc: renderPriceDisc, pulse: renderPulse, rhythm: renderRhythm, repeat: renderRepeat, pareto: renderPareto };
+const RENDERERS = { category: renderCategory, rank: renderRank, history: () => renderHistory(getFilteredData(true)), brand: renderBrand, slot: renderSlot, weekday: renderWeekday, price: renderPrice, heat: renderHeat, quad: renderQuad, pricedisc: renderPriceDisc, pulse: renderPulse, rhythm: renderRhythm, repeat: renderRepeat, pareto: renderPareto, cattrend: renderCatTrend, event: renderEvent };
 </script>
 </body>
 </html>
