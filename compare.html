@@ -188,6 +188,7 @@ td.num,th.num{text-align:right;font-family:'DM Mono',monospace;}
     <button class="main-tab active" data-tab="alert">🔔 撞品提醒<span class="cnt" id="cntAlert"></span></button>
     <button class="main-tab" data-tab="search">🔍 商品查詢</button>
     <button class="main-tab" data-tab="mix">📊 選品結構</button>
+    <button class="main-tab" data-tab="diff">🧭 選品差異</button>
   </div>
 
   <!-- 期間（商品查詢、選品結構共用） -->
@@ -246,6 +247,11 @@ td.num,th.num{text-align:right;font-family:'DM Mono',monospace;}
   <!-- ③ 選品結構 -->
   <div id="tab-mix" class="tab-panel" style="display:none">
     <div id="mixBody"></div>
+  </div>
+
+  <!-- ④ 選品差異 -->
+  <div id="tab-diff" class="tab-panel" style="display:none">
+    <div id="diffBody"></div>
   </div>
 </div>
 
@@ -330,6 +336,42 @@ function slotTags(s) { return (s || '').split('/').filter(Boolean).map(x => `<sp
 // 折數 100（＝沒打折）不顯示
 function discTag(r) { const d = num(r.discount_pct); return d && d < 100 ? `<span class="disc-badge">${d}折</span>` : ''; }
 
+// ── 大類補判（2026-12-29）──
+// item_keywords.csv 比對不到大類的商品（PChome、Yahoo 約 3 成），用這份規則補「大類」，只用在本頁的查詢與選品分析；
+// 不影響撞品比對（build_matches.py）。由上往下比對，先中先贏；要補新商品就在對應的那行加關鍵字，用 | 分隔
+const CAT_FALLBACK = [
+  ['票券其他', /公益|桌菜|雙人套餐|堡套餐|一泊|虛擬商品卡|杯券|住房|麥克筆|標籤機|銅鈴|倒數月曆|立體書|愛心|募集|提貨券|商品券|抵用|即享券|住宿|客房|有窗|eSIM|App Store|icash|行動隨時取|隨行取|漢堡王|\d折?券|金豆|金塊|金飾|純金|水晶|黃金|圖鑑|繪本|套書|讀書|聖誕(樹|花圈|老公公|紅)|摩達客|Office 20|Microsoft 365|防毒|卡巴斯基/i],
+  ['母嬰寵物', /(?<!夜眸黑)貓(?!頭鷹)|狗(?!T)|犬|啾嚕|主食糧|豆腐砂|盲包|礦砂|毛孩|寵|CIAO|西莎|Cesar|Seeds|嬰|幼兒|寶寶|兒童|孕|奶瓶|奶嘴|安全座椅|盲盒|遊戲王|疊疊|玩具|書包|點讀|護脊/i],
+  ['運動交通', /自行車|JET SL|雙碟煞|\d{3}cc|摩托|啞鈴|槓|瑜[珈伽]|健身|匹克球|球拍|高爾夫|登山|帳篷|TOUGH 2-ROOM|睡袋|露營|律動|健步|慢跑機|騎乘|訓練台|訓練車|勁戰|迪爵|智跑機|遮陽帳|折疊車|PRIMACY|\d{3}\/\d{2}R\d{2}|車用|洗車|救車|救援王|行車|汽車|輪胎|打氣/i],
+  ['日用清潔', /衛生棉|護墊|衛生套|洗手|除濕(桶|袋|盒)|集水袋|洗碗粉|除銹|垃圾桶|棉拖|靠得住|好自在|濕巾|酒精|洗衣|芳香豆|香香豆|潔劑|洗潔|小蘇打|疏通|除黴|漂白|拖把|手套|垃圾袋|漱口水|漱口|(?<![藍班萄])牙(?!米)|舒酸定|歐樂|保險套|杜蕾斯|刮鬍[刀泡]|吉列|舒適(水次元|牌)|暖暖[包貼]|小白兔|洗鼻|除蟲|防蚊液|蟑|面紙|棉條|壓力襪|止滑|防滑凝膠/i],
+  ['食品飲料', /奶粉|羊肉|雞腿|哈根達斯|迷你杯|星冰樂|年菜|佛跳牆|豬腳|珈琲|橄欖油|酪梨油|玄米油|冰淇淋|生乳捲|保久乳|豆[乳漿奶]|泡麵|杯麵|烏龍麵|義美生機|貢丸|抄手|牛肉|蛋捲|蛋卷|扣肉|果乾|番薯脆/i],
+  ['3C數位', /TP-Link|QNAP|Xperia|氮化鎵|錄音|監視器|監聽|標籤印|藍牙(?!體)|桌面補光|RICOH GR|HONOR|手環|Olympus|Nikon|尼康|Canon|Sony (E|APS)|FUJI|富士 ?X|Tamron|Sigma|F\d(\.\d)? |mm ?F|接環|鏡頭|GoPro|DJI|喇叭|音箱|音響|揚聲|Bose|Marshall|Edifier|Sennheiser|JBL|harman|HomePod|AirPods|AirTag|iPad|iPhone|MacBook|Mac mini|小米\d+|Xiaomi 1|紅米|OPPO|HTC|motorola|realme|vivo|SAMSUNG.*(\dG|Tab|手機|防丟)|Galaxy|i\d+系列|磁吸殼|手機殼|犀牛盾|充電|無線充|電源供應|電池|UPS|不斷電|羅技|logitech|RAZER|鍵鼠|麥克風|耳麥|投影|印表機|複合機|EPSON|Brother|SSD|ADATA|RTX|i[579][\/ -]|Ultra ?\d|Win11|電腦|DELL|讀墨|計算機|自拍|觸控筆|Pencil|薩爾達|寶可夢|Joy-Con|HTC VIVE|USB|GaN|NAS|防潮箱/i],
+  ['家電', /輝葉|OSIM|泡腳|足浴|桑拿|熱水器|電陶爐|暖爐|暖風機|炒菜機|大拍|能源方舟|體組成|防災手搖|斷電|除毛|洗地機|吹塵|洗車槍|洗碗機|開飲機|即熱|瞬熱|便座|馬桶|豆漿機|優格機|電動刮鬍|刮鬍刀S|吹風|直髮|造型夾|捲髮|電動|燈|捕蚊|風扇|循環扇|淨化器|WashTower|烘衣|乾衣|除濕|電器|泡腳機|熱敷|熨|加濕|水氧|香氛機|Nespresso|膠囊機|電子鎖|門鎖|Milwaukee|威克士|WORX|鑽|吸頂|Philips.*刮|咖啡機|電暖|暖風|行熱杯|蓮蓬頭|料理機|攪拌|縫紉|電琴|鋼琴|折疊琴/i],
+  ['廚房居家', /(?<!迷你)(?<!星冰樂.*)保鮮|康寧|Snapware|保溫|冰霸|隨行杯|口袋杯|馬克杯|不鏽鋼杯|陶瓷杯|隔熱碗|鈦.*(杯|瓶)|零秒瓶|運動瓶|水瓶|餐具|刀具|砧板|碗(?!\d|$)|盤|杯(?!麵|裝|\d+入|子)|便當盒|餐盒組|瀝水/i],
+  ['寢具收納', /被(?!子植)|床|寢|坐墊|椅|桌|梯|地墊|窗簾|浴巾|毛巾|擦手巾|層架|衣架|購物車|掛鐘|時鐘|櫃|擴香|香氛|蠟燭|家具|晾/i],
+  ['保健食品', /(?<!爆水)膠囊(?!護髮)|錠(?!劑洗)|適諾沛|葡勝納|營養[品素]|禦力|日夜雙酵|葉酸|膠原飲|粒|益菌|蜆|人蔘|人參|瑪卡|葡萄糖胺|固力伸|苦瓜|樟芝|靈芝|冬蟲|乳清|蛋白粉|肌酸|安素|亞培|桂格(完膳|養氣|無糖)|生醫|保健|他命|大研|BHK|芝麻(明|素)|GABA|葡萄王|娘家|滴[雞牛]|老協珍|正官庄|電解質|接骨木|滋補/i],
+  ['美妝保養', /卸妝|潔膚|潔顏|洗顏|洗面|面膜|妝|粉餅|蜜粉|腮紅|修容|唇|眉|睫|CC霜|BB霜|遮瑕|素顏霜|SPF|(?<!冰糖)霜|洗護|護髮|染髮|雪肌精|機能液|SK-?II|蜜得絲|卸粧|極光水|頭皮|菁華|乳(?!牛|酪|糖|糕|清|捲|片)(?<!牛乳|羊乳|久乳|全脂乳|鮮乳|酸乳)|凝膠|水凝|凝露|護手|護髮|髮|慕斯|慕絲|香皂|美肌|玻尿酸|積雪草|水楊酸|酒粕|精油|香禮盒|香氛密碼|優油|歐舒丹|CITTA|OCCITANE|SHISEIDO|資生堂|雅詩蘭黛|倩碧|肌膚之鑰|KANEBO|DR\.?(WU|CINK)|Avene|雅漾|理膚|貝膚|BIODERMA|CeraVe|寶拉|膠原/i],
+  ['服飾配件', /圍巾|披肩|襪|T恤|Tee|POLO|衫|衣|褲|裙|洋裝|套裝|夾克|靴|鞋|FitFlop|Timberland|Palladium|COACH|GUCCI|PRADA|BURBERRY|LV|Louis|HERM|LONGCHAMP|Michael Kors|Vivienne|(?<![\dxX入大小粉補充本茶麵料]|\d )包(-|黑|$|（|\()|[女男]包|萬國通路|Georg Jensen|銀飾|珍珠|包款|痛包|粉撲(?=x)|雨衣|折疊傘|手拿包|零錢|[短長中]夾|錢包|皮帶|腰帶|雨傘|羽傘|傘|手鍊|飾品|手套|帽|EDWIN|ADIDAS|NIKE|PUMA|UNDER ARMOUR|North Face|GIORDANO|MIZUNO|美津濃|羅絲美|眼罩|JESSICA|腕/i],
+  ['食品飲料', /麵|飯|米|粥|餃|抄手|湯|豬|牛|雞|鰻|鮭|干貝|蝦|魚|肉|蛋|年菜|佛跳牆|饗|豆[奶漿]|牛乳|保久乳|奶|海苔|排骨|隨口脆|紅蟳|花枝|燕麥|咖哩|調理包|珈琲|豆\d|貝比|堡|水(?=.*(ml|入|箱))|汽水|可樂|雪碧|椰子|蕃茄|番茄|果汁|酒(?!精)|香檳|咖啡|茶|拿鐵|油|醬|(?<!洗鼻)鹽|(?<!葡萄)糖|巧克力|雪糕|冰淇淋|哈根達斯|乳酪|蛋糕|塔|餅|脆片|洋芋|多力多滋|乖乖|花生|土豆|堅果|葡萄|草莓|蘋果|柿|櫻桃|水果|蜜|柑|果|麥片|義美|統一/i],
+];
+function guessCategory(name) {
+  const hit = CAT_FALLBACK.find(([, rx]) => rx.test(name));
+  return hit ? hit[0] : '';
+}
+// 只補空白的大類，並記下是補判的
+function fillCategory(rows) {
+  const seen = {};
+  rows.forEach(r => {
+    // 已知誤判的修正：KISSDIAMOND 含「SSD」被當成硬碟；名稱有「AI」被當成料理鍋品牌
+    if (/kissdiamond/i.test(r.name)) r.category = '服飾配件';
+    if (r.brand === '一品夫人AI萬能料理鍋' && !r.name.includes('一品夫人')) r.brand = '';
+    if (r.category) return;
+    const g = r.name in seen ? seen[r.name] : (seen[r.name] = guessCategory(r.name));
+    if (g) { r.category = g; r.catGuess = true; }
+  });
+  return rows;
+}
+
 // ── 載入 ──
 window.addEventListener('load', init);
 
@@ -381,7 +423,7 @@ async function loadMonths(months) {
       fetch(DATA_BASE + `products_${m}.csv?t=` + Date.now()).then(r => r.ok ? r.text() : ''),
       fetch(DATA_BASE + `matches_${m}.csv?t=` + Date.now()).then(r => r.ok ? r.text() : ''),
     ]);
-    monthCache[m] = { products: p ? parseCSV(p) : [], matches: mt ? parseCSV(mt) : [] };
+    monthCache[m] = { products: p ? fillCategory(parseCSV(p)) : [], matches: mt ? parseCSV(mt) : [] };
   }));
 }
 const allProducts = () => Object.values(monthCache).flatMap(x => x.products);
@@ -431,6 +473,7 @@ async function refresh() {
   await loadMonths(need);
   if (curTab === 'search') renderSearch();
   if (curTab === 'mix') renderMix();
+  if (curTab === 'diff') renderDiff();
 }
 
 function showTab(tab) {
@@ -441,6 +484,11 @@ function showTab(tab) {
   if (tab === 'alert') renderAlert();
   if (tab === 'search') renderSearch();
   if (tab === 'mix') renderMix();
+  if (tab === 'diff') {
+    // 第一次打開時用近 30 天（7 天的資料太少，分到各品類不夠看）
+    if (!diffOpened) { diffOpened = true; if (document.querySelector('[data-range="7"].active')) { setQuick('30'); refresh(); return; } }
+    renderDiff();
+  }
 }
 
 // ══════════ ① 撞品提醒 ══════════
@@ -695,6 +743,108 @@ function renderMix() {
     <div class="card"><div class="card-header"><div class="card-title">跨通路品牌排行</div><span class="card-note">期間內出現在 2 個以上平台的品牌，點品牌看商品</span></div>${crossTable}</div>
     <div class="card"><div class="card-header"><div class="card-title">待補品牌清單</div>
       <span class="card-note">比對不到品牌的商品，可補進 compare/brand_alias.csv</span></div>${unkBlock}</div>`;
+}
+
+// ══════════ ④ 選品差異（2026-12-29）══════════
+let diffMetric = 'share', diffCat = '', diffOpened = false;
+const DIFF_MIN = 15;     // 商品次少於此數：淡色顯示、不下結論
+const DIFF_METRICS = { share: '上架比重', price: '價格中位數', disc: '折扣中位數' };
+const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const quant = (a, q) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(s.length * q))]; };
+const zhe = d => d == null ? '—' : (d / 10).toFixed(1).replace(/\.0$/, '') + ' 折';
+function setDiff(k, v) {
+  if (k === 'metric') diffMetric = v; else diffCat = v;
+  renderDiff();
+  if (k === 'cat') { const el = $('diffDetail'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+}
+function gotoCat(cat) {
+  $('fBrand').value = ''; $('fKw').value = ''; $('fCat').value = cat; $('fCross').checked = false;
+  document.querySelectorAll('.fPf').forEach(el => el.checked = true);
+  showTab('search');
+}
+function diffStats(rows, total) {
+  const ps = rows.map(r => num(r.price_sale)).filter(v => v != null && v > 0);
+  const ds = rows.map(r => num(r.discount_pct)).filter(v => v != null && v > 0 && v < 100);
+  return { n: rows.length, share: total ? rows.length / total * 100 : 0, price: median(ps), p25: quant(ps, .25), p75: quant(ps, .75), disc: median(ds),
+           deep: ds.length ? ds.filter(d => d <= 50).length / ds.length * 100 : null, ps, uniq: new Set(rows.map(r => r.product_id)).size };
+}
+
+function renderDiff() {
+  const rows = rangeRows();
+  const by = Object.fromEntries(PLATFORMS.map(p => [p, rows.filter(r => r.platform === p)]));
+  if (PLATFORMS.some(p => !by[p].length)) {
+    $('diffBody').innerHTML = `<div class="card"><div class="placeholder"><div class="big">📭</div>這段期間三個平台的資料不齊，請放寬期間</div></div>`; return;
+  }
+  const cats = manifest.categories, S = {};
+  cats.concat([UNCAT]).forEach(k => { S[k] = {}; PLATFORMS.forEach(p => S[k][p] = diffStats(by[p].filter(r => (r.category || UNCAT) === k), by[p].length)); });
+  const T = Object.fromEntries(PLATFORMS.map(p => [p, diffStats(by[p], by[p].length)]));
+  const avgShare = k => PLATFORMS.reduce((s, p) => s + S[k][p].share, 0) / 3;
+  const order = cats.filter(k => PLATFORMS.some(p => S[k][p].n)).sort((a, b) => avgShare(b) - avgShare(a));
+  if (!order.includes(diffCat)) diffCat = order[0];
+
+  // 各平台特別偏重的品類：比重至少是另外兩家平均的 1.5 倍，且多 3 個百分點以上
+  const others = (k, p) => PLATFORMS.filter(x => x !== p).reduce((s, x) => s + S[k][x].share, 0) / 2;
+  const heavy = (k, p) => S[k][p].n >= DIFF_MIN && S[k][p].share >= others(k, p) * 1.5 && S[k][p].share - others(k, p) >= 3;
+  const light = (k, p) => others(k, p) >= 4 && S[k][p].share <= others(k, p) * 0.5;
+  const banner = PLATFORMS.map(p => {
+    const h = order.filter(k => heavy(k, p)).sort((a, b) => (S[b][p].share - others(b, p)) - (S[a][p].share - others(a, p)));
+    const l = order.filter(k => light(k, p));
+    return `<div class="stat-card" style="border-top-color:${PF_COLOR[p]}"><div class="sc-label">${pfTag(p)}　${T[p].n.toLocaleString()} 商品次・${T[p].uniq.toLocaleString()} 項商品</div>
+      <div style="font-size:14px;font-weight:700;margin:4px 0">${h.length ? '偏重 ' + h.slice(0, 3).map(k => `${esc(k)} ${S[k][p].share.toFixed(0)}%`).join('、') : '沒有特別偏重的品類'}</div>
+      <div class="sc-note">${l.length ? '較少：' + l.map(esc).join('、') + '<br>' : ''}價格中位數 ${money(T[p].price)}・折扣中位數 ${zhe(T[p].disc)}</div></div>`;
+  }).join('');
+
+  // 品類 × 平台
+  const cell = (k, p) => {
+    const s = S[k][p], few = s.n < DIFF_MIN;
+    const v = diffMetric === 'share' ? s.share.toFixed(1) + '%' : diffMetric === 'price' ? money(s.price) : zhe(s.disc);
+    let bg = '', mark = '';
+    if (diffMetric === 'share') { if (heavy(k, p)) { bg = 'var(--green-lt)'; mark = '<div style="font-size:10px;color:var(--green);font-weight:700">▲ 偏重</div>'; } else if (light(k, p)) { bg = '#f1f5f9'; mark = '<div style="font-size:10px;color:var(--text-dim)">▽ 較少</div>'; } }
+    else if (!few) {
+      const key = diffMetric, vs = PLATFORMS.filter(x => S[k][x].n >= DIFF_MIN && S[k][x][key] != null).map(x => S[k][x][key]);
+      if (vs.length >= 2 && s[key] != null) {
+        const mn = Math.min(...vs), mx = Math.max(...vs), far = key === 'price' ? mx >= mn * 1.3 : mx - mn >= 5;
+        if (far && s[key] === mn) { bg = 'var(--green-lt)'; mark = `<div style="font-size:10px;color:var(--green);font-weight:700">${key === 'price' ? '價格帶最低' : '折扣最深'}</div>`; }
+        if (far && s[key] === mx) { bg = 'var(--orange-lt)'; mark = `<div style="font-size:10px;color:var(--orange);font-weight:700">${key === 'price' ? '價格帶最高' : '折扣最淺'}</div>`; }
+      }
+    }
+    return `<td class="num" style="${bg ? `background:${bg};` : ''}${few && diffMetric !== 'share' ? 'opacity:.4' : ''}" title="${s.n} 商品次">${s.n ? v : '—'}${mark}</td>`;
+  };
+  const maxGap = k => Math.max(...PLATFORMS.map(p => S[k][p].share)) - Math.min(...PLATFORMS.map(p => S[k][p].share));
+  const body = order.concat(S[UNCAT] && PLATFORMS.some(p => S[UNCAT][p].n) ? [UNCAT] : []).map(k => `<tr style="cursor:pointer;${k === diffCat ? 'background:var(--blue-lt)' : ''}" ${k === UNCAT ? '' : `onclick="setDiff('cat', this.dataset.k)" data-k="${esc(k)}"`}>
+      <td style="font-weight:600;${k === UNCAT ? 'color:var(--text-dim)' : ''}">${esc(k)}</td>${PLATFORMS.map(p => cell(k, p)).join('')}
+      <td class="num">${diffMetric === 'share' && k !== UNCAT ? maxGap(k).toFixed(1) + ' 點' : ''}</td></tr>`).join('');
+  const btns = Object.entries(DIFF_METRICS).map(([k, l]) => `<button class="quick-btn ${k === diffMetric ? 'active' : ''}" onclick="setDiff('metric','${k}')">${l}</button>`).join(' ');
+
+  // 單一品類
+  const k = diffCat, D = Object.fromEntries(PLATFORMS.map(p => [p, by[p].filter(r => (r.category || UNCAT) === k)]));
+  const brandOf = p => { const c = {}; D[p].forEach(r => { if (r.brand) c[r.brand] = (c[r.brand] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1]); };
+  const B = Object.fromEntries(PLATFORMS.map(p => [p, brandOf(p)]));
+  const bset = Object.fromEntries(PLATFORMS.map(p => [p, new Set(B[p].map(x => x[0]))]));
+  const line = (label, f) => `<tr><td style="font-weight:600">${label}</td>${PLATFORMS.map(p => `<td class="num" style="${D[p].length < DIFF_MIN ? 'opacity:.5' : ''}">${f(S[k][p], p)}</td>`).join('')}</tr>`;
+  const bandMax = Math.max(1, ...PLATFORMS.flatMap(p => PRICE_BANDS.map(b => S[k][p].ps.length ? S[k][p].ps.filter(v => v >= b.min && v <= b.max).length / S[k][p].ps.length * 100 : 0)));
+  const bands = PRICE_BANDS.map(b => `<tr><td>$${b.label}</td>${PLATFORMS.map(p => {
+    const ps = S[k][p].ps, v = ps.length ? ps.filter(x => x >= b.min && x <= b.max).length / ps.length * 100 : 0;
+    return `<td><div style="display:flex;align-items:center;gap:6px"><div style="flex:1;height:12px;background:#f1f5f9;border-radius:3px"><div style="width:${v / bandMax * 100}%;height:100%;background:${PF_COLOR[p]};border-radius:3px"></div></div><span class="bar-val" style="width:34px">${v.toFixed(0)}%</span></div></td>`;
+  }).join('')}</tr>`).join('');
+  const brandCols = PLATFORMS.map(p => `<div class="col"><div class="col-head">${pfTag(p)}<span class="card-note">${B[p].length} 個品牌</span></div>
+    ${B[p].slice(0, 10).map(([b, n]) => { const only = PLATFORMS.every(x => x === p || !bset[x].has(b));
+      return `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-size:12px"><span><span class="brand-link" onclick="gotoBrand(this.dataset.b)" data-b="${esc(b)}">${esc(b)}</span>${only ? ' <span class="cat-tag">只在這裡</span>' : ''}</span><span class="price" style="font-weight:400">${n}</span></div>`; }).join('') || '<div class="col-empty">—</div>'}</div>`).join('');
+
+  const guessed = rows.filter(r => r.catGuess).length;
+  $('diffBody').innerHTML = `<div class="stat-grid">${banner}</div>
+    <div class="card"><div class="card-header"><div><div class="card-title">同一個品類，三個平台差在哪？</div><span class="card-note">點一列看該品類的價格帶與品牌</span></div><div>${btns}</div></div>
+      <div class="tbl-wrap"><table><thead><tr><th>大類</th>${PLATFORMS.map(p => `<th class="num">${PF_NAME[p]}</th>`).join('')}<th class="num">${diffMetric === 'share' ? '最大差距' : ''}</th></tr></thead><tbody>${body}</tbody></table></div>
+      <div class="more-note" style="text-align:left;line-height:1.7">📌 ${diffMetric === 'share' ? '上架比重＝該品類商品次 ÷ 該平台全部商品次。「偏重」＝至少是另外兩家平均的 1.5 倍，且多 3 個百分點以上；「較少」＝不到另外兩家平均的一半。' : diffMetric === 'price' ? '價格中位數反映選了什麼價位的商品，不是同一商品誰比較便宜。' : '折扣＝特價 ÷ 原價，數字越小折越多；原價由各平台與品牌自訂，只能看大方向。'}商品次少於 ${DIFF_MIN} 不下結論。
+      <br>這裡只比較「選了什麼、定什麼價」。PChome、Yahoo 沒有銷量，<b>不能用來判斷哪個平台賣得好</b>。大類由商品名稱自動判斷，準確率約八成（其中 ${(guessed / rows.length * 100).toFixed(0)}% 由補判規則判定），差距小於 3 個百分點請當作差不多。</div></div>
+    <div class="card" id="diffDetail"><div class="card-header"><div class="card-title">${esc(k)}：三平台比較</div><button class="quick-btn" onclick="gotoCat(diffCat)">看商品清單</button></div>
+      <div class="tbl-wrap"><table><thead><tr><th></th>${PLATFORMS.map(p => `<th class="num">${PF_NAME[p]}</th>`).join('')}</tr></thead><tbody>
+        ${line('商品次／商品數', s => `${s.n}／${s.uniq}`)}${line('上架比重', s => s.share.toFixed(1) + '%')}${line('價格中位數', s => money(s.price))}
+        ${line('一般價格範圍', s => s.n ? `${money(s.p25)}～${money(s.p75)}` : '—')}${line('折扣中位數', s => zhe(s.disc))}${line('5 折以下的比例', s => s.deep == null ? '—' : s.deep.toFixed(0) + '%')}
+      </tbody></table></div>
+      <div class="more-note" style="text-align:left">一般價格範圍＝中間一半商品的價格。淡色＝商品次少於 ${DIFF_MIN}，僅供參考。</div>
+      <div class="tbl-wrap"><table><thead><tr><th>價格帶</th>${PLATFORMS.map(p => `<th>${PF_NAME[p]}</th>`).join('')}</tr></thead><tbody>${bands}</tbody></table></div></div>
+    <div class="card"><div class="card-header"><div class="card-title">${esc(k)}：各平台最常上的品牌</div><span class="card-note">數字＝商品次；「只在這裡」＝期間內另外兩家這個品類沒出現的品牌</span></div><div class="grid3">${brandCols}</div></div>`;
 }
 </script>
 </body>
