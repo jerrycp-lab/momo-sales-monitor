@@ -18,9 +18,9 @@ pchome,2027/01/01,10:00,DHAGFJ-1900KJB6A,HP 惠普,3C數位,筆電,RTX3050,HP 15
 pchome,2027/01/01,10:00,DGBJGD-1900KMJYM,PlayStation GTA,,,,PlayStation GTA 6 序號盒裝版,2320,2320,100,https://24h.pchome.com.tw/prod/DGBJGD-1900KMJYM
 pchome,2027/01/01,10:00,DBCRCJ-A900KU5KL,7-ELEVEN,食品飲料,飲料,,"7-ELEVEN [隨行取]大琥珀小葉奶茶(熱),1杯",60,60,100,https://24h.pchome.com.tw/prod/DBCRCJ-A900KU5KL
 pchome,2027/01/01,10:00,DBCRQC-A900KW7BX,星巴克,食品飲料,飲料,,星巴克 大杯醇濃抹茶那堤雙杯組,320,282,88,https://24h.pchome.com.tw/prod/DBCRQC-A900KW7BX
-pchome,2027/01/01,10:00/15:00,DABL02-A900AW4JZ,倍潔雅,日用清潔,衛生紙,X80,倍潔雅 純萃柔感抽取式衛生紙 150抽x80包,1500,859,57,https://24h.pchome.com.tw/prod/DABL02-A900AW4JZ
-pchome,2027/01/01,10:00/15:00,DYAJ2X-1900KFK9C,Apple,3C數位,手機,,iPhone 17 256G,32900,30900,94,https://24h.pchome.com.tw/prod/DYAJ2X-1900KFK9C
-pchome,2027/01/01,10:00/15:00,DYAJNQ-1900KGB3F,Apple,3C數位,手機,,iPhone Duo 256GB,74900,72900,97,https://24h.pchome.com.tw/prod/DYAJNQ-1900KGB3F
+pchome,2027/01/01,10:00/15:00/21:00,DABL02-A900AW4JZ,倍潔雅,日用清潔,衛生紙,X80,倍潔雅 純萃柔感抽取式衛生紙 150抽x80包,1500,859,57,https://24h.pchome.com.tw/prod/DABL02-A900AW4JZ
+pchome,2027/01/01,10:00/15:00/21:00,DYAJ2X-1900KFK9C,Apple,3C數位,手機,,iPhone 17 256G,32900,30900,94,https://24h.pchome.com.tw/prod/DYAJ2X-1900KFK9C
+pchome,2027/01/01,10:00/15:00/21:00,DYAJNQ-1900KGB3F,Apple,3C數位,手機,,iPhone Duo 256GB,74900,72900,97,https://24h.pchome.com.tw/prod/DYAJNQ-1900KGB3F
 pchome,2027/01/01,15:00,DYAJND-1900KQTMK,MacBook Neo,3C數位,記憶體/儲存,A18,MacBook Neo 13 A18 Pro 8GB 256GB SSD,23900,21999,92,https://24h.pchome.com.tw/prod/DYAJND-1900KQTMK
 pchome,2027/01/01,15:00,DXAX69-A900JUQ1Q,NIKE 耐吉,服飾配件,鞋,,NIKE ZOOM FLY 6系列 男鞋 女鞋  運動鞋,4000,2199,55,https://24h.pchome.com.tw/prod/DXAX69-A900JUQ1Q
 pchome,2027/01/01,15:00,DQBA64-A900I7YYZ,BOSCH 博世,,,,BOSCH 博世3.6V 電動清潔刷,1735,1088,63,https://24h.pchome.com.tw/prod/DQBA64-A900I7YYZ
@@ -40,6 +40,26 @@ pchome,2027/01/01,15:00,DMBQ01-A900GSFE3,日立,家電,空氣清淨/除濕,RD14F
 pchome,2027/01/01,15:00,DMAX00-A900KM2VS,dyson,家電,吸塵器,SV46|V12,Dyson SV46 V12 輕量智能吸塵器,24900,17900,72,https://24h.pchome.com.tw/prod/DMAX00-A900KM2VS
 pchome,2027/01/01,15:00,DBAB7I-1900HG4V9,原萃,,,,原萃多口味選580ml(24入/箱)x2箱,1200,749,62,https://24h.pchome.com.tw/prod/DBAB7I-1900HG4V9
 pchome,2027/01/01,15:00,DBBZ35-A900KAQGD,i-Rocks,,,,果果能量濃縮乳清蛋白粉 PLUS 1kg,1299,1111,86,https://24h.pchome.com.tw/prod/DBBZ35-A900KAQGD
+pchome,2027/01/01,15:00,DGAF1D-A900IF33Y,飛利浦,,,VTR5010PRO,PHILIPS VTR5010Pro 智能錄音筆,5490,4690,85,https://24h.pchome.com.tw/prod/DGAF1D-A900IF33Y
+pchome,2027/01/01,21:00,DYAJHH-A900KFJIJ,Apple,,,,AirPods 5,4490,3999,89,https://24h.pchome.com.tw/prod/DYAJHH-A900KFJIJ
+pchome,2027/01/01,21:00,DBCX0R-1900JUAQO,義美生醫,食品飲料,生鮮,,義美生醫W PROTEIN FIT 雞胸肉水餃x8盒,1200,830,69,https://24h.pchome.com.tw/prod/DBCX0R-1900JUAQO
+pchome,2027/01/01,21:00,DRADUX-1900KTFDA,華碩,3C數位,顯示卡,,華碩 RTX 5060 Ti 8GB OC 顯示卡,24490,20990,86,https://24h.pchome.com.tw/prod/DRADUX-1900KTFDA
+pchome,2027/01/01,21:00,DBCRQ4-1900KW5WE,7-ELEVEN,,,,"7-ELEVEN [隨行取]大杯特選拿鐵(熱),14杯",1120,560,50,https://24h.pchome.com.tw/prod/DBCRQ4-1900KW5WE
+pchome,2027/01/01,21:00,DPAC1T-A900BRTS5,國際牌,家電,冰箱,,國際牌580公升無邊框鋼板雙門冰箱,30090,24111,80,https://24h.pchome.com.tw/prod/DPAC1T-A900BRTS5
+pchome,2027/01/01,21:00,DMAYGB-A900KV88G,九陽,家電,廚房家電,,Joyoung 九陽 免清洗多功能破壁調理機,10900,7630,70,https://24h.pchome.com.tw/prod/DMAYGB-A900KV88G
+pchome,2027/01/01,21:00,DEAV11-A900KNF4G,LAZER MX-5,服飾配件,帽,,LAZER MX-5 全罩式 雙鏡片安全帽,3980,1111,28,https://24h.pchome.com.tw/prod/DEAV11-A900KNF4G
+pchome,2027/01/01,21:00,DEBVJA-A900CU0AN,寶多福,,,,寶多福 美食犬餐雞肉口味包15kg,799,599,75,https://24h.pchome.com.tw/prod/DEBVJA-A900CU0AN
+pchome,2027/01/01,21:00,QFAEFL-A900A8GCD,Arnest,廚房居家,鍋具|黃金,,Arnest 日本 Bellfina鑽石深型不沾炒鍋28cm,2380,888,37,https://24h.pchome.com.tw/prod/QFAEFL-A900A8GCD
+pchome,2027/01/01,21:00,DGBQ6B-A900BL0AR,Olympus PEN,,,,Olympus PEN E-P7 14-42mm EZ 公司貨,32900,23240,71,https://24h.pchome.com.tw/prod/DGBQ6B-A900BL0AR
+pchome,2027/01/01,21:00,DICKGA-A900KNQKT,GUCCI 古馳,服飾配件,包款,,GUCCI 波士頓/拉鍊/馬鞍斜背包(款式任選),54524,44709,82,https://24h.pchome.com.tw/prod/DICKGA-A900KNQKT
+pchome,2027/01/01,21:00,DHAS7C-A900K6W8Z,華碩,3C數位,遊戲主機,X20,ROG XBOX ALLY X20 20周年紀念版 電競掌機,51999,44999,87,https://24h.pchome.com.tw/prod/DHAS7C-A900K6W8Z
+pchome,2027/01/01,21:00,DBAT8Q-1900HR3VK,MOCCA,食品飲料,飲料,,MOCCA 摩卡咖啡 精典即溶咖啡170gx3瓶,870,699,80,https://24h.pchome.com.tw/prod/DBAT8Q-1900HR3VK
+pchome,2027/01/01,21:00,DMAZ0Y-A900AA61T,德國博依,寢具收納,寢具,TS15,德國博依 單人床墊型電毯 TS15,1168,1168,100,https://24h.pchome.com.tw/prod/DMAZ0Y-A900AA61T
+pchome,2027/01/01,21:00,DSAO16-A900KF41V,PowerSync 群加,3C數位,延長線,,PowerSync 群加六開六插防雷擊延長線/1.8m,599,329,55,https://24h.pchome.com.tw/prod/DSAO16-A900KF41V
+pchome,2027/01/01,21:00,DSABKB-1900KMQT2,華碩,3C數位,螢幕,XG32UQWMS,ASUS XG32UQWMS OLED 32型 4K電競螢幕,29888,20888,70,https://24h.pchome.com.tw/prod/DSABKB-1900KMQT2
+pchome,2027/01/01,21:00,DDABN0-1900KU6C6,寶拉珍選,,,,寶拉珍選 水楊酸全身嫩膚雙星組,2280,1399,61,https://24h.pchome.com.tw/prod/DDABN0-1900KU6C6
+pchome,2027/01/01,21:00,DYCO1Z-A900KQTC4,Samsung 三星,3C數位,手機,A37,Samsung Galaxy A37 5G (8G/256G),18490,14700,80,https://24h.pchome.com.tw/prod/DYCO1Z-A900KQTC4
+pchome,2027/01/01,21:00,DBBF2R-A900F5ZIF,船井burner倍熱,保健食品,纖維/代謝保健,,船井倍熱 極纖錠480顆黑夜代謝爆攻組,16195,4811,30,https://24h.pchome.com.tw/prod/DBBF2R-A900F5ZIF
 yahoo,2027/01/01,08:00,11450244,ANTIAN,3C數位,手機|收納|手機配件,,ANTIAN 1.7m 多功能伸縮收納穩拍藍牙自拍棒 丟丟桿 720°旋轉旅行自拍桿 直播拍攝腳架 手機支架,2799,1011,36,https://tw.buy.yahoo.com/gdsale/gdsale.asp?gdid=11450244
 yahoo,2027/01/01,08:00,11785596,Acer,3C數位,螢幕,EK271,Acer 宏碁 EK271 P6 27吋144Hz IPS護眼電腦螢幕,4499,2699,60,https://tw.buy.yahoo.com/gdsale/gdsale.asp?gdid=11785596
 yahoo,2027/01/01,08:00,12169804,SABON,美妝保養,洗髮沐浴,,SABON 輕潤沐浴油 500ml 全新升級款 多款任選,1380,899,65,https://tw.buy.yahoo.com/gdsale/gdsale.asp?gdid=12169804
